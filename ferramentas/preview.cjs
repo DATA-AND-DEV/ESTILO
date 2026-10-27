@@ -228,6 +228,14 @@ const temaNoFio = valores => (valores === null ? null
   : { mod_id: manifest.id, valores: JSON.stringify(valores) });
 
 /** Uma volta ao servidor deste MOD; o tema e os avisos que valeram vão às janelas. */
+/** As ações que o manifesto declara e quem as tem: no laboratório, quem hospeda (a pessoa 1) tem todas. O HOST escreve `contexto.acao`. */
+const declaradasDoManifesto = () => (manifest.permissoes ?? []).map(p => p.acao);
+const concedidasA = pessoa => (String(pessoa) === '1' ? declaradasDoManifesto() : []);
+function aoPedirPelaAcao(chaveDoMundo, contexto, acao, pedido) {
+  if (!declaradasDoManifesto().includes(acao)) return { ok: false, recusa: 'acao-nao-declarada' };
+  if (!concedidasA(contexto.person).includes(acao)) return { ok: false, recusa: 'sem-permissao' };
+  return aoPedir(chaveDoMundo, { ...contexto, acao, permissoes: concedidasA(contexto.person) }, pedido);
+}
 function aoPedir(chaveDoMundo, contexto, pedido) {
   const mundo = mundoDe(chaveDoMundo);
   const { temas, avisos } = mundo.metade;
@@ -554,6 +562,12 @@ async function atender(m){
     return;
   }
   try{
+    if(m.tipo==='acao'){
+      const r=await fetch('/acao',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({servidor,pessoa,canal:m.canal,acao:m.acao,corpo:m.valor})});
+      responder(m.n,true,{valor:await r.json()});
+      return;
+    }
     if(m.tipo==='pedido'){
       const r=await fetch('/pedido',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({servidor,pessoa,canal:m.canal,corpo:m.valor})});
@@ -747,7 +761,25 @@ const servidorHttp = http.createServer(async (req, res) => {
         channel: canal === 0 ? null : canal,
         admin: String(q.pessoa) === '1',
         write: true,
+        acao: null,
+        permissoes: concedidasA(q.pessoa),
       }, q.corpo);
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(resposta));
+      return;
+    }
+
+    // A ação declarada (`SeeleMods.acao`): o host confere a declaração e a permissão ANTES da metade de servidor.
+    if (url.pathname === '/acao' && req.method === 'POST') {
+      const q = await corpo();
+      if (!['1', '2', '3'].includes(String(q.pessoa))) throw new Error('identidade');
+      const canal = Number(q.canal ?? 1);
+      const resposta = aoPedirPelaAcao(q.servidor || 'a', {
+        person: String(q.pessoa),
+        channel: canal === 0 ? null : canal,
+        admin: String(q.pessoa) === '1',
+        write: true,
+      }, String(q.acao), q.corpo);
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify(resposta));
       return;

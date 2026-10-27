@@ -36,7 +36,7 @@ use std::rc::Rc;
 fn preludio() -> Result<String, String> {
     // Desde a API 6 o prelúdio mora no motor, que o desktop e o navegador
     // dividem (`crates/seele-motor`), e não mais em `executor.rs`.
-    const FONTE: &str = include_str!("../../../../SEELE/crates/seele-motor/src/preludio.rs");
+    const FONTE: &str = include_str!(concat!(env!("SEELE_RAIZ"), "/crates/seele-motor/src/preludio.rs"));
     const MARCA: &str = "pub const PRELUDIO: &str = r#\"";
     let inicio = FONTE
         .find(MARCA)
@@ -139,15 +139,15 @@ fn cliente() -> Result<(), Box<dyn std::error::Error>> {
             .get("api")
             .and_then(serde_json::Value::as_u64)
             .ok_or("o manifesto não declara `api`")?;
-        // As da API 6 são as de `compatibilidade.capacidades-por-versao` no
-        // `api/v6.json`: sem `regiao` e sem `cartoes`, com `retrato`.
-        let capacidades = if api >= 6 {
-            r#"["superficies","contribuicoes","estilos","classes","volume","arquivo","tema","retrato","eventos-da-tela","aviso-do-servidor"]"#
-        } else if api >= 4 {
-            r#"["regiao","tema","cartoes","arquivo","superficies","contribuicoes","estilos","classes"]"#
-        } else {
-            r#"["regiao","tema","cartoes","arquivo"]"#
-        };
+        // As capacidades vêm **do contrato do SEELE** (`api/v7.json`, que traz a 6 inteira): a lista escrita aqui não tinha `acoes`, e
+        // sem ela `SeeleMods.acao` não existe e o PUBLICAR não tem por onde ir.
+        let contrato: serde_json::Value =
+            serde_json::from_str(include_str!(concat!(env!("SEELE_RAIZ"), "/api/v7.json")))
+                .map_err(|e| format!("api/v7.json: {e}"))?;
+        let capacidades = contrato
+            .pointer(&format!("/compatibilidade/capacidades-por-versao/{api}"))
+            .filter(|lista| lista.is_array())
+            .ok_or(format!("o api/v7.json deste SEELE não dá capacidades à API {api}"))?;
         ctx.eval::<(), _>(format!("globalThis.__seeleCapacidades = {capacidades};"))
             .map_err(|e| format!("capacidades: {e}: {:?}", ctx.catch()))?;
 

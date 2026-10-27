@@ -4,7 +4,7 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const path=require('node:path');
 const {metadeDeServidor}=require('./mundo-da-api6.cjs');
-// A metade de servidor com o `mundo` da API 6 (`mundo.tema`, `mundo.avisar`),
+// A metade de servidor com o `mundo` da API 7 (`mundo.tema`, `mundo.avisar`, e o host das ações),
 // um contexto novo a cada pedido, como o servidor faz.
 function server(opcoes={}){
   const manifesto=JSON.parse(fs.readFileSync(path.join(__dirname,'../mod.json'),'utf8'));
@@ -14,16 +14,16 @@ const member={person:'2',channel:1,admin:false,write:true};
 test('Estilo: admin-only, persistência, escopo por servidor e revisão concorrente',()=>{
   const s=server(),initial=s.call({op:'view'});
   assert.equal(initial.enabled,false);
-  assert.equal(s.call({op:'save',revision:0,theme:initial.theme,admin:true},member).ok,false);
-  assert.equal(s.call({op:'save',revision:0,theme:initial.theme}).revision,1);
+  assert.equal(s.acao('mudar-tema',{op:'save',revision:0,theme:initial.theme,admin:true},member).ok,false);
+  assert.equal(s.acao('mudar-tema',{op:'save',revision:0,theme:initial.theme}).revision,1);
   assert.equal(s.call({op:'view'}, {...member,channel:5}).enabled,true);
-  assert.equal(s.call({op:'save',revision:0,theme:initial.theme}).ok,false);
+  assert.equal(s.acao('mudar-tema',{op:'save',revision:0,theme:initial.theme}).ok,false);
   assert.equal(server().call({op:'view'}).revision,0);
-  assert.equal(s.call({op:'reset',revision:1}).enabled,false);
+  assert.equal(s.acao('mudar-tema',{op:'reset',revision:1}).enabled,false);
 });
 test('Estilo: valida contraste, CSS injetado e opções',()=>{
   const s=server(),t=s.call({op:'view'}).theme;
-  for(const changed of [{text:t.background},{accent:'red;display:none'},{radius:99},{density:'broken'},{glow:'yes'}])assert.equal(s.call({op:'save',revision:0,theme:{...t,...changed}}).ok,false);
+  for(const changed of [{text:t.background},{accent:'red;display:none'},{radius:99},{density:'broken'},{glow:'yes'}])assert.equal(s.acao('mudar-tema',{op:'save',revision:0,theme:{...t,...changed}}).ok,false);
   assert.equal(s.call({op:'view'}).revision,0);
 });
 // **A recusa de um campo diz qual campo, e por quê.** A frase sozinha não dá à
@@ -34,7 +34,7 @@ test('Estilo: valida contraste, CSS injetado e opções',()=>{
 // continua sendo o de hoje, que é o que o cliente da 3.x mostra.
 test('Estilo: a recusa de um campo diz qual campo e por quê',()=>{
   const s=server(),t=s.call({op:'view'}).theme;
-  const salvar=theme=>s.call({op:'save',revision:0,theme});
+  const salvar=theme=>s.acao('mudar-tema',{op:'save',revision:0,theme});
   // Texto igual ao fundo: falha sobre o fundo e sobre o painel, que é quase igual.
   const contraste=salvar({...t,text:t.background});
   assert.equal(contraste.ok,false);
@@ -49,10 +49,10 @@ test('Estilo: a recusa de um campo diz qual campo e por quê',()=>{
   assert.deepEqual(salvar({...t,font:'serif'}).erros,{font:'monoespaçada ou sem serifa'});
   assert.deepEqual(salvar({...t,glow:'yes'}).erros,{glow:'sim ou não'});
   // A recusa que não é de um campo continua sem `erros`.
-  const revisao=s.call({op:'save',revision:7,theme:t});
+  const revisao=s.acao('mudar-tema',{op:'save',revision:7,theme:t});
   assert.equal(revisao.ok,false);
   assert.equal('erros' in revisao,false);
-  assert.equal('erros' in s.call({op:'save',revision:0,theme:t},member),false);
+  assert.equal('erros' in s.acao('mudar-tema',{op:'save',revision:0,theme:t},member),false);
 });
 // ---- a API 6: o tema é dado do servidor ----
 //
@@ -63,7 +63,7 @@ test('Estilo: a recusa de um campo diz qual campo e por quê',()=>{
 const claro={background:'#f4f1ea',panel:'#ffffff',text:'#1c1916',muted:'#5e564c',accent:'#1d4ed8',border:'#d8d0c4',radius:4,density:'comfortable',font:'sans',glow:false};
 test('Estilo: publicar declara o tema ao servidor, na forma da API, e avisa as janelas',()=>{
   const s=server(),t=s.call({op:'view'}).theme;
-  assert.equal(s.call({op:'save',revision:0,theme:t}).ok,true);
+  assert.equal(s.acao('mudar-tema',{op:'save',revision:0,theme:t}).ok,true);
   assert.deepEqual(s.temas,[{fundo:'#050403',painel:'#0a0806',texto:'#eae3cf',apagado:'#908574',acento:'#f2521f',
     borda:'#241f19',densidade:'confortavel',fonte:'mono',arredondamento:0,brilho:false,modo:'escuro'}],
     'o tema publicado não foi declarado ao servidor na forma da API');
@@ -72,20 +72,20 @@ test('Estilo: publicar declara o tema ao servidor, na forma da API, e avisa as j
 });
 test('Estilo: o modo do tema declarado segue o fundo, pela conta do produto',()=>{
   const s=server();
-  assert.equal(s.call({op:'save',revision:0,theme:claro}).ok,true);
+  assert.equal(s.acao('mudar-tema',{op:'save',revision:0,theme:claro}).ok,true);
   assert.equal(s.temas.at(-1).modo,'claro');
   assert.equal(s.temas.at(-1).fonte,'sans');
 });
 test('Estilo: restaurar tira o tema do servidor, e avisa',()=>{
   const s=server(),t=s.call({op:'view'}).theme;
-  s.call({op:'save',revision:0,theme:t});
-  assert.equal(s.call({op:'reset',revision:1}).ok,true);
+  s.acao('mudar-tema',{op:'save',revision:0,theme:t});
+  assert.equal(s.acao('mudar-tema',{op:'reset',revision:1}).ok,true);
   assert.equal(s.temas.at(-1),null,'restaurar não tirou o tema do servidor');
   assert.deepEqual(s.avisos.at(-1),{carga:{revision:2}});
 });
 test('Estilo: com a aparência de outro MOD, publicar não grava nada e diz por quê',()=>{
   const s=server({outroModEscolhido:true}),t=s.call({op:'view'}).theme;
-  const r=s.call({op:'save',revision:0,theme:t});
+  const r=s.acao('mudar-tema',{op:'save',revision:0,theme:t});
   assert.equal(r.ok,false);
   assert.match(r.error,/outro MOD/);
   assert.equal(s.call({op:'view'}).revision,0,'gravou no quintal um tema que o servidor recusou');
@@ -126,7 +126,7 @@ test('Distribuição: manifestos e JavaScript válidos, pacote independente',()=
   for(const mod of ['estilo']){
     const dir=path.join(__dirname,'..'),manifest=JSON.parse(fs.readFileSync(path.join(dir,'mod.json')));
     // A API que este pacote declara e o produto executa: as aceitas do contrato.
-    const aceitas=JSON.parse(fs.readFileSync(path.join(__dirname,'contrato/v6.json'),'utf8')).compatibilidade.aceitas;
+    const aceitas=JSON.parse(fs.readFileSync(path.join(__dirname,'contrato/v7.json'),'utf8')).compatibilidade.aceitas;
     assert.ok(aceitas.includes(manifest.api),'API declarada: '+manifest.api);
     // A porta do tema: só um MOD que a declara pode chamar mundo.tema.
     assert.equal(manifest.tema,true,'o mod.json não declara a porta do tema');assert.equal(manifest.id,'seele/'+mod);
@@ -180,5 +180,81 @@ test('Distribuição: o package.json e o lockfile dizem a versão do manifesto',
   const trava=JSON.parse(fs.readFileSync(path.join(dir,'package-lock.json'),'utf8'));
   assert.deepEqual([pacote.version,trava.version,trava.packages[''].version],
     [manifest.version,manifest.version,manifest.version]);
+});
+// ---- a API 7: mudar o tema é uma AÇÃO declarada ----
+//
+// Quem guarda save e reset é o `contexto.acao`, escrito pelo host depois do portão dos cargos. Nunca o corpo do pedido, nunca o
+// `ctx.admin` (que negaria quem recebeu a ação sem ser quem hospeda) e nunca o `ctx.permissoes` (informativo: chega também num
+// pedido comum, que passaria sem o portão).
+test('Estilo (API 7): o manifesto declara a ação «mudar-tema» e a API 7',()=>{
+  const m=JSON.parse(fs.readFileSync(path.join(__dirname,'../mod.json'),'utf8'));
+  assert.equal(m.api,7);
+  assert.equal(m.version,'5.0.0');
+  assert.deepEqual(m.permissoes,[{acao:'mudar-tema',nome:'Mudar a aparência do servidor',todos:false}]);
+});
+test('Estilo (API 7): ação NEGADA pelo servidor — sem a permissão, nada muda e a metade de servidor nem roda',()=>{
+  const s=server(),t=s.call({op:'view'}).theme;
+  assert.deepEqual(s.acao('mudar-tema',{op:'save',revision:0,theme:t},member),{ok:false,recusa:'sem-permissao'});
+  assert.deepEqual(s.acao('mudar-tema',{op:'reset',revision:0},member),{ok:false,recusa:'sem-permissao'});
+  assert.deepEqual(s.acao('apagar-tudo',{op:'save',revision:0,theme:t}),{ok:false,recusa:'acao-nao-declarada'},'nem quem hospeda chama uma ação que o MOD não declarou');
+  assert.equal(s.call({op:'view'}).revision,0);
+  assert.deepEqual(s.temas,[]);
+  assert.deepEqual(s.avisos,[]);
+});
+test('Estilo (API 7): ação AUTORIZADA — passa com contexto.acao do host, e o corpo que diz outra coisa não o muda',()=>{
+  const s=server(),t=s.call({op:'view'}).theme;
+  const r=s.acao('mudar-tema',{op:'save',revision:0,theme:t,acao:'apagar-tudo',contexto:{acao:'apagar-tudo'},admin:false});
+  assert.equal(r.ok,true);
+  assert.equal(r.revision,1);
+  assert.equal(s.temas.length,1);
+  assert.deepEqual(s.avisos,[{carga:{revision:1}}]);
+});
+test('Estilo (API 7): uma pessoa COMUM que recebeu a ação muda o tema — o ctx.admin não a nega',()=>{
+  const s=server({concessoes:{'1':['mudar-tema'],'2':['mudar-tema']}}),t=s.call({op:'view'}).theme;
+  assert.equal(member.admin,false);
+  const r=s.acao('mudar-tema',{op:'save',revision:0,theme:t},member);
+  assert.equal(r.ok,true,'a pessoa comum com a ação foi negada: '+JSON.stringify(r));
+  assert.equal(r.canEdit,true);
+  assert.equal(s.acao('mudar-tema',{op:'reset',revision:1},member).ok,true);
+});
+test('Estilo (API 7): um pedido COMUM que imita a ação não muda nada — nem para quem tem a permissão',()=>{
+  const s=server(),t=s.call({op:'view'}).theme;
+  const forjado={op:'save',revision:0,theme:t,acao:'mudar-tema',admin:true,permissoes:['mudar-tema'],contexto:{acao:'mudar-tema',admin:true,permissoes:['mudar-tema']}};
+  for(const quem of [{person:'1',channel:1,admin:true,write:true},member]){
+    const r=s.call(forjado,quem);
+    assert.equal(r.ok,false,'o ModRequest comum executou a operação protegida: '+JSON.stringify(r));
+    assert.match(r.error,/permissão/);
+  }
+  assert.equal(s.call({op:'view'}).revision,0);
+  assert.deepEqual(s.temas,[]);
+});
+test('Estilo (API 7): o canEdit segue a permissão do contexto, só para esconder botões',()=>{
+  const s=server({concessoes:{'1':['mudar-tema'],'2':[]}});
+  assert.equal(s.call({op:'view'}).canEdit,true);
+  assert.equal(s.call({op:'view'},member).canEdit,false);
+});
+// ---- a atualização 4.0.0 (API 6) -> 5.0.0 (API 7): o quintal é o mesmo, e nada se perde ----
+//
+// O quintal (`dados.theme`) tem o mesmo formato desde a 1.0.0. A 4.0.0 de referência é a cópia API 6 intocada
+// (`/tmp/seele-017-claude/mods-oficiais-017/estilo`), carregada como está.
+test('Estilo: atualizar da 4.0.0 para a 5.0.0 não perde o tema, a revisão nem o estado ligado, e a ação continua dali',()=>{
+  const velha=path.join(__dirname,'../../../mods-oficiais-017/estilo');
+  const m4=JSON.parse(fs.readFileSync(path.join(velha,'mod.json'),'utf8'));
+  assert.equal(m4.api,6);assert.equal(m4.version,'4.0.0');
+  const s4=metadeDeServidor({codigo:fs.readFileSync(path.join(velha,'servidor/main.js'),'utf8'),manifesto:m4});
+  const t=s4.call({op:'view'}).theme;
+  assert.equal(s4.call({op:'save',revision:0,theme:{...t,accent:'#6bffb6'}}).ok,true,'a 4.0.0 não publicou (admin, sem ação)');
+  const guardado=JSON.parse(JSON.stringify(s4.data));
+  // A 5.0.0 sobe sobre o MESMO quintal.
+  const s5=server();Object.assign(s5.data,guardado);
+  const v=s5.call({op:'view'},member);
+  assert.equal(v.ok,true);assert.equal(v.revision,1);assert.equal(v.enabled,true);assert.equal(v.theme.accent,'#6bffb6','o tema da 4.0.0 se perdeu');
+  assert.equal(s5.temas.length,0,'a atualização redeclarou um tema que o servidor já tem (o quintal diz `declarado` = a revisão)');
+  // E a ação grava por cima da revisão antiga, sem conflito.
+  const r=s5.acao('mudar-tema',{op:'save',revision:1,theme:{...t,accent:'#ffb86b'}});
+  assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.revision,2);assert.equal(JSON.parse(s5.data.theme).theme.accent,'#ffb86b');
+  // E o contrário não vale: o pedido legado da 4.0.0 (sem ação) NÃO muda mais o tema na 5.0.0.
+  const legado=s5.call({op:'save',revision:2,theme:{...t,accent:'#ff9f43'}});
+  assert.equal(legado.ok,false);assert.equal(JSON.parse(s5.data.theme).revision,2);
 });
 module.exports={server};

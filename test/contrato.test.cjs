@@ -48,3 +48,22 @@ test('contrato: o validador do tema do mundo de mentira responde como o vetor do
     .map(({ caso, deu }) => `${caso.nome}: esperava ${JSON.stringify(caso.recusa)}, deu ${JSON.stringify(deu)}`);
   assert.deepEqual(errados, [], errados.length + ' de ' + casos.length + ' casos divergem');
 });
+
+/**
+ * **A cópia da v7 é a de hoje, e a v7 ainda pode emendar até a 0.17 sair** (`api/congeladas.sha256`, «v7 nasceu em
+ * 24/10/2026»). O hash abaixo é o da cópia que este pacote leu; se o SEELE emendar a v7, copie de novo e atualize o número.
+ */
+const V7_DE_HOJE = 'd7f423c1ef43ac239bd68260d8dd8fa7813ab7697cd8003c8a0a9d3bccb37474';
+test('contrato: a cópia é o v7.json de hoje, a API 7 aceita a 6 e tem a capacidade «acoes»', () => {
+  const caminho = path.join(__dirname, 'contrato/v7.json');
+  const bytes = fs.readFileSync(caminho);
+  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), V7_DE_HOJE);
+  const v7 = JSON.parse(bytes);
+  assert.equal(v7.version, 7);
+  assert.deepEqual(v7.compatibilidade.aceitas, [7, 6]);
+  assert.ok(v7.compatibilidade['capacidades-por-versao']['7'].includes('acoes'));
+  assert.ok(!v7.compatibilidade['capacidades-por-versao']['6'].includes('acoes'), 'a 6 não tem as ações');
+  const manifesto = JSON.parse(fs.readFileSync(path.join(__dirname, '../mod.json'), 'utf8'));
+  assert.equal(manifesto.api, 7, 'o pacote declara a API 7 de verdade');
+  assert.ok(Array.isArray(manifesto.permissoes) && manifesto.permissoes.length === 1, 'permissoes só existem a partir da API 7');
+});

@@ -19,7 +19,7 @@
 // contribuições, o pedido ao servidor e o aviso curto.
 function interfaceMod(id, titulo) {
   const api = globalThis.SeeleMods, ui = globalThis.SeeleUI;
-  if (!api || !ui || !ui.superficies || !ui.contribuicoes) throw new Error('Este MOD exige a API 6 do SEELE.');
+  if (!api || !ui || !ui.superficies || !ui.contribuicoes) throw new Error('Este MOD exige a API 7 do SEELE.');
 
   // ---- as formas ----
   const texto = dentro => ({ forma: 'texto', dentro: String(dentro ?? '') });
@@ -99,6 +99,22 @@ function interfaceMod(id, titulo) {
     return resposta;
   }
 
+  /**
+   * Uma **ação declarada** (API 7): o pedido que o servidor só deixa passar a quem tem a permissão dela. `SeeleMods.acao` só
+   * existe com a capacidade `acoes`. A recusa dos cargos chega como valor (`recusa`): `sem-permissao` ou `acao-nao-declarada`.
+   * A janela não confere nada: quem confere é o servidor.
+   */
+  async function acao(canal, nome, valor) {
+    if (typeof api.acao !== 'function') throw new Error('Este SEELE não oferece as ações de MOD (API 7).');
+    const resposta = await api.acao(id, canal, nome, valor);
+    if (resposta?.ok) return resposta;
+    if (resposta?.recusa === 'sem-permissao') throw Object.assign(new Error('Você não tem a permissão «Mudar a aparência do servidor». Quem administra o servidor a concede por cargo.'), { recusa: 'sem-permissao' });
+    if (resposta?.recusa === 'acao-nao-declarada') throw Object.assign(new Error('Este servidor não conhece a ação deste MOD. Atualize o SEELE de quem hospeda.'), { recusa: 'acao-nao-declarada' });
+    const falha = new Error(resposta?.error || 'O servidor recusou a consulta.');
+    if (resposta?.erros && typeof resposta.erros === 'object') falha.erros = resposta.erros;
+    throw falha;
+  }
+
   /** Uma atualização em voo e apenas o estado mais recente aguardando. */
   function agruparAtualizacoes(atualizar) {
     let emVoo = null;
@@ -106,13 +122,18 @@ function interfaceMod(id, titulo) {
     return (...args) => {
       proxima = args;
       if (!emVoo) {
+        // O `emVoo` zera NO FIM do laço, e não num `.finally` (um microtask depois): uma chamada que chegasse nesse intervalo
+        // gravava `proxima` depois de o laço ter olhado, via `emVoo` ainda de pé e nunca era atendida (o aviso de uma recusa
+        // rápida ficava sem pintar).
         emVoo = Promise.resolve().then(async () => {
-          while (proxima) {
-            const atuais = proxima;
-            proxima = null;
-            await atualizar(...atuais);
-          }
-        }).finally(() => { emVoo = null; });
+          try {
+            while (proxima) {
+              const atuais = proxima;
+              proxima = null;
+              await atualizar(...atuais);
+            }
+          } finally { emVoo = null; }
+        });
       }
       return emVoo;
     };
@@ -191,7 +212,7 @@ function interfaceMod(id, titulo) {
     caixa, pilha, grade, rolagem, separador, espaco,
     formulario, acoes, abas, aba, textoLongo, numero, deslizante,
     marca, interruptor, cor, retrato, distintivo, link,
-    request, iniciar, dizer, anotar, agruparAtualizacoes,
+    request, acao, iniciar, dizer, anotar, agruparAtualizacoes,
     superficie, pagina, folha, dialogo, avisar,
     contribuir, revogar, entrada,
   };

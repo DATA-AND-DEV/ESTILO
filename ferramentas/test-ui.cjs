@@ -69,10 +69,12 @@ async function conferir({ largura, altura }) {
 
     /** Uma escrita direta no servidor deste MOD, para semear o caso. */
     const chamar = async (corpo, pessoa = '1') => {
-      const r = await (await fetch(url + '/pedido', {
+      // Publicar o tema só vale pela ação (API 7): o laboratório confere a declaração e a permissão, como o servidor.
+      const rota = corpo.op === 'save' || corpo.op === 'reset' ? '/acao' : '/pedido';
+      const r = await (await fetch(url + rota, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ servidor: 'a', pessoa, canal: 1, corpo }),
+        body: JSON.stringify({ servidor: 'a', pessoa, canal: 1, ...(rota === '/acao' ? { acao: 'mudar-tema' } : {}), corpo }),
       })).json();
       assert.equal(r.ok, true, JSON.stringify(r));
       return r;

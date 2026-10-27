@@ -1,4 +1,4 @@
-// O cliente do ESTILO na API 6, contra um mundo de mentira escrito pelo contrato.
+// O cliente do ESTILO na API 7, contra um mundo de mentira escrito pelo contrato.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -10,12 +10,12 @@ const root = path.resolve(__dirname, '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'mod.json')));
 const source = fs.readFileSync(path.join(root, manifest.client), 'utf8');
 const serverSource = fs.readFileSync(path.join(root, manifest.server), 'utf8');
-const contrato = JSON.parse(fs.readFileSync(path.join(__dirname, 'contrato/v6.json'), 'utf8'));
+const contrato = JSON.parse(fs.readFileSync(path.join(__dirname, 'contrato/v7.json'), 'utf8'));
 
 // ---------------------------------------------------------------- o produto
 
 /** As capacidades da API 6 (`compatibilidade.capacidades-por-versao`). */
-const CAPACIDADES = contrato.compatibilidade['capacidades-por-versao']['6'];
+const CAPACIDADES = contrato.compatibilidade['capacidades-por-versao']['7'];
 
 /**
  * Os pares que a casca confere, com o piso de cada um (`tema.pares`).
@@ -182,9 +182,15 @@ function world(opcoes = {}) {
     entregar();
     return resposta;
   };
+  /** `SeeleMods.acao` no servidor: a ação declarada, a permissão da pessoa e o `contexto.acao` são do host. */
+  const acao = (nome, body, person = '1', channel = 1) => {
+    const resposta = metade.acao(nome, body, { person, channel, admin: person === '1', write: true });
+    entregar();
+    return resposta;
+  };
   /** O tema que o servidor guarda e manda a quem entra, ou `null`. */
   const temaGuardado = () => (metade.temas.length ? metade.temas.at(-1) : null);
-  return { data: metade.data, call, temas: metade.temas, avisos: metade.avisos, janelas, temaGuardado };
+  return { data: metade.data, call, acao, temas: metade.temas, avisos: metade.avisos, janelas, temaGuardado };
 }
 
 // --------------------------------------------------------------- a janela
@@ -203,7 +209,7 @@ function world(opcoes = {}) {
  */
 function client(w, options = {}) {
   const pessoa = options.pessoa ?? '1';
-  const requests = [], timers = [], errors = [], avisos = [], chamadasDeTema = [], contribuicoes = [];
+  const requests = [], acoes = [], timers = [], errors = [], avisos = [], chamadasDeTema = [], contribuicoes = [];
   const superficies = new Map();
   const errosMarcados = [];
   let listener = null;
@@ -231,6 +237,11 @@ function client(w, options = {}) {
         if (options.request) return options.request(id, canal, body);
         return w.call(body, pessoa, canal);
       },
+      ...(options.semAcoes ? {} : { acao: async (id, canal, nome, body) => {
+        acoes.push({ id, canal, nome, body: structuredClone(body) });
+        if (options.acao) return options.acao(id, canal, nome, body);
+        return w.acao(nome, body, pessoa, canal);
+      } }),
     },
     SeeleUI: {
       tema: async (valores, opcoes) => {
@@ -342,7 +353,7 @@ function client(w, options = {}) {
   vm.runInContext(source, sandbox, { timeout: 1000 });
 
   const janela = {
-    requests, timers, errors, avisos, chamadasDeTema, contribuicoes, superficies, errosMarcados,
+    requests, acoes, timers, errors, avisos, chamadasDeTema, contribuicoes, superficies, errosMarcados,
     receberTema: valores => {
       temaDoServidor = valores;
       if (valores === null) { desfechoDoServidor = null; return; }
@@ -387,13 +398,13 @@ const abrir = async c => { c.agir('abrir-aparencia'); await assentar(); };
 const naPagina = c => c.controlesDe(ID);
 const oQueAPaginaDiz = c => JSON.stringify(c.superficie(ID));
 const naAba = async (c, aba) => { c.fire({ nome: 'aba', chave: 'aba', valor: aba }); await assentar(); };
-const publicar = (w, theme, revision = 0) => assert.equal(w.call({ op: 'save', revision, theme }).ok, true);
+const publicar = (w, theme, revision = 0) => assert.equal(w.acao('mudar-tema', { op: 'save', revision, theme }).ok, true);
 const padrao = () => world().call({ op: 'view' }).theme;
 const claro = { background: '#f4f1ea', panel: '#ffffff', text: '#1c1916', muted: '#5e564c', accent: '#1d4ed8', border: '#d8d0c4', radius: 4, density: 'comfortable', font: 'sans', glow: false };
 
 test('o cliente roda sem DOM, pede o estado no escopo de servidor e não agenda temporizador', async () => {
   const c = client(world()); await assentar();
-  assert.equal(manifest.api, 6);
+  assert.equal(manifest.api, 7);
   assert.equal(c.errors.length, 0, JSON.stringify(c.errors));
   assert.ok(c.requests.length, 'o MOD não pediu o estado');
   for (const r of c.requests) {
@@ -603,9 +614,7 @@ test('ESTILO: um aviso sem novidade não pede nada e não remonta a página', as
 test('ESTILO: dois cliques em PUBLICAR publicam uma vez', async () => {
   const w = world(); const presos = [];
   const c = client(w, {
-    request: (_id, canal, corpo) => corpo.op === 'save'
-      ? new Promise(r => presos.push(() => r(w.call(corpo, '1', canal))))
-      : w.call(corpo, '1', canal),
+    acao: (_id, canal, nome, corpo) => new Promise(r => presos.push(() => r(w.acao(nome, corpo, '1', canal)))),
   });
   await assentar(); await abrir(c);
   c.fire({ nome: 'cor', chave: 'accent', valor: '#6bffb6' }); await assentar();
@@ -623,9 +632,9 @@ test('ESTILO: dois cliques em PUBLICAR publicam uma vez', async () => {
 test('ESTILO: o aviso da própria gravação, antes da resposta dela, não vira «outra pessoa publicou»', async () => {
   const w = world(); const presas = [];
   const c = client(w, {
-    request: (_id, canal, corpo) => {
-      const resposta = w.call(corpo, '1', canal);
-      return corpo.op === 'save' ? new Promise(r => presas.push(() => r(resposta))) : resposta;
+    acao: (_id, canal, nome, corpo) => {
+      const resposta = w.acao(nome, corpo, '1', canal);
+      return new Promise(r => presas.push(() => r(resposta)));
     },
   });
   await assentar(); await abrir(c);
@@ -635,7 +644,7 @@ test('ESTILO: o aviso da própria gravação, antes da resposta dela, não vira 
   assert.equal(presas.length, 1, 'a gravação não chegou ao servidor');
   assert.doesNotMatch(oQueAPaginaDiz(c), /[Oo]utra pessoa publicou/,
     'o aviso da própria gravação virou «outra pessoa publicou»');
-  assert.equal(c.requests.length, pedidos + 1, 'o aviso da própria gravação pediu o estado no meio da escrita');
+  assert.equal(c.requests.length, pedidos, 'o aviso da própria gravação pediu o estado no meio da escrita (a escrita vai por acao, e não conta como request)');
   presas.forEach(soltar => soltar()); await assentar(20);
   assert.equal(naPagina(c).get('gravar').dentro, 'PUBLICADO');
 });
@@ -767,4 +776,57 @@ test('ESTILO: quem não administra vê a aparência sem controles; com o tema de
   publicar(w, padrao()); await assentar();
   await abrir(c);
   assert.match(oQueAPaginaDiz(c), /Amostra da conversa/);
+});
+
+// ---------------------------------------------------------------- a API 7: as ações pela janela
+
+test('ESTILO (API 7): PUBLICAR e RESTAURAR vão por SeeleMods.acao(id, canal, «mudar-tema», valor), e a leitura segue por request', async () => {
+  const w = world();
+  const c = client(w); await assentar(); await abrir(c);
+  c.fire({ nome: 'cor', chave: 'accent', valor: '#6bffb6' }); await assentar();
+  c.fire({ nome: 'botao', chave: 'gravar' }); await assentar(20);
+  assert.equal(c.acoes.length, 1);
+  assert.deepEqual([c.acoes[0].id, c.acoes[0].canal, c.acoes[0].nome, c.acoes[0].body.op], [manifest.id, 0, 'mudar-tema', 'save']);
+  assert.ok(c.requests.every(r => r.body.op === 'view'), 'uma escrita saiu pelo request comum: ' + JSON.stringify(c.requests.map(r => r.body.op)));
+  assert.equal(w.temaGuardado().acento, '#6bffb6');
+});
+
+test('ESTILO (API 7): sem a permissão a página é só leitura e DIZ por quê', async () => {
+  const w = world({ concessoes: { '1': [] } });
+  const c = client(w); await assentar(); await abrir(c);
+  assert.ok(!naPagina(c).has('gravar'), 'apareceu PUBLICAR para quem não tem a permissão');
+  assert.match(oQueAPaginaDiz(c), /pede a permissão «Mudar a aparência do servidor»/);
+});
+
+// A revogação no servidor vale com a UI já aberta: a janela ainda mostra PUBLICAR (ela não decide nada), o servidor nega, e a
+// recusa aparece na página, visível.
+test('ESTILO (API 7): ação NEGADA pelo servidor depois da revogação, com a UI aberta — nada é publicado e a mensagem é visível', async () => {
+  const concessoes = { '1': ['mudar-tema'] };
+  const w = world({ concessoes });
+  const c = client(w); await assentar(); await abrir(c);
+  assert.ok(naPagina(c).has('gravar'));
+  concessoes['1'] = [];
+  c.fire({ nome: 'cor', chave: 'accent', valor: '#6bffb6' }); await assentar();
+  c.fire({ nome: 'botao', chave: 'gravar' }); await assentar(20);
+  assert.equal(c.acoes.length, 1, 'a janela deixou de pedir: ela não decide nada');
+  assert.equal(w.temaGuardado(), null, 'publicou sem a permissão');
+  assert.match(oQueAPaginaDiz(c), /Você não tem a permissão «Mudar a aparência do servidor»/);
+});
+
+test('ESTILO (API 7): uma pessoa comum com a ação vê os controles e publica (o guarda é a ação, e não o admin)', async () => {
+  const w = world({ concessoes: { '1': ['mudar-tema'], '2': ['mudar-tema'] } });
+  const c = client(w, { pessoa: '2' }); await assentar(); await abrir(c);
+  assert.ok(naPagina(c).has('gravar'), 'quem recebeu a ação não vê PUBLICAR');
+  c.fire({ nome: 'cor', chave: 'accent', valor: '#6bffb6' }); await assentar();
+  c.fire({ nome: 'botao', chave: 'gravar' }); await assentar(20);
+  assert.equal(w.temaGuardado().acento, '#6bffb6');
+});
+
+test('ESTILO (API 7): num SEELE sem a capacidade «acoes», publicar diz isso em vez de cair no request comum', async () => {
+  const w = world();
+  const c = client(w, { semAcoes: true }); await assentar(); await abrir(c);
+  c.fire({ nome: 'cor', chave: 'accent', valor: '#6bffb6' }); await assentar();
+  c.fire({ nome: 'botao', chave: 'gravar' }); await assentar(20);
+  assert.equal(w.temaGuardado(), null);
+  assert.match(oQueAPaginaDiz(c), /ações de MOD/);
 });

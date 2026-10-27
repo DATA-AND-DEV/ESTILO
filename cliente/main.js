@@ -1,4 +1,4 @@
-/* Gerado por ferramentas/build.mjs. API 6. */
+/* Gerado por ferramentas/build.mjs. API 7. */
 (() => {
 "use strict";
 // Executado exclusivamente no executor do MOD. Cada pacote inclui sua cópia.
@@ -22,7 +22,7 @@
 // contribuições, o pedido ao servidor e o aviso curto.
 function interfaceMod(id, titulo) {
   const api = globalThis.SeeleMods, ui = globalThis.SeeleUI;
-  if (!api || !ui || !ui.superficies || !ui.contribuicoes) throw new Error('Este MOD exige a API 6 do SEELE.');
+  if (!api || !ui || !ui.superficies || !ui.contribuicoes) throw new Error('Este MOD exige a API 7 do SEELE.');
 
   // ---- as formas ----
   const texto = dentro => ({ forma: 'texto', dentro: String(dentro ?? '') });
@@ -102,6 +102,22 @@ function interfaceMod(id, titulo) {
     return resposta;
   }
 
+  /**
+   * Uma **ação declarada** (API 7): o pedido que o servidor só deixa passar a quem tem a permissão dela. `SeeleMods.acao` só
+   * existe com a capacidade `acoes`. A recusa dos cargos chega como valor (`recusa`): `sem-permissao` ou `acao-nao-declarada`.
+   * A janela não confere nada: quem confere é o servidor.
+   */
+  async function acao(canal, nome, valor) {
+    if (typeof api.acao !== 'function') throw new Error('Este SEELE não oferece as ações de MOD (API 7).');
+    const resposta = await api.acao(id, canal, nome, valor);
+    if (resposta?.ok) return resposta;
+    if (resposta?.recusa === 'sem-permissao') throw Object.assign(new Error('Você não tem a permissão «Mudar a aparência do servidor». Quem administra o servidor a concede por cargo.'), { recusa: 'sem-permissao' });
+    if (resposta?.recusa === 'acao-nao-declarada') throw Object.assign(new Error('Este servidor não conhece a ação deste MOD. Atualize o SEELE de quem hospeda.'), { recusa: 'acao-nao-declarada' });
+    const falha = new Error(resposta?.error || 'O servidor recusou a consulta.');
+    if (resposta?.erros && typeof resposta.erros === 'object') falha.erros = resposta.erros;
+    throw falha;
+  }
+
   /** Uma atualização em voo e apenas o estado mais recente aguardando. */
   function agruparAtualizacoes(atualizar) {
     let emVoo = null;
@@ -109,13 +125,18 @@ function interfaceMod(id, titulo) {
     return (...args) => {
       proxima = args;
       if (!emVoo) {
+        // O `emVoo` zera NO FIM do laço, e não num `.finally` (um microtask depois): uma chamada que chegasse nesse intervalo
+        // gravava `proxima` depois de o laço ter olhado, via `emVoo` ainda de pé e nunca era atendida (o aviso de uma recusa
+        // rápida ficava sem pintar).
         emVoo = Promise.resolve().then(async () => {
-          while (proxima) {
-            const atuais = proxima;
-            proxima = null;
-            await atualizar(...atuais);
-          }
-        }).finally(() => { emVoo = null; });
+          try {
+            while (proxima) {
+              const atuais = proxima;
+              proxima = null;
+              await atualizar(...atuais);
+            }
+          } finally { emVoo = null; }
+        });
       }
       return emVoo;
     };
@@ -194,7 +215,7 @@ function interfaceMod(id, titulo) {
     caixa, pilha, grade, rolagem, separador, espaco,
     formulario, acoes, abas, aba, textoLongo, numero, deslizante,
     marca, interruptor, cor, retrato, distintivo, link,
-    request, iniciar, dizer, anotar, agruparAtualizacoes,
+    request, acao, iniciar, dizer, anotar, agruparAtualizacoes,
     superficie, pagina, folha, dialogo, avisar,
     contribuir, revogar, entrada,
   };
@@ -223,7 +244,7 @@ const {
   texto, botao, escolha,
   caixa, pilha, grade, separador, espaco,
   acoes, abas, aba, cor, interruptor, distintivo,
-  request, iniciar, dizer, dialogo, entrada, revogar, agruparAtualizacoes,
+  request, acao, iniciar, dizer, dialogo, entrada, revogar, agruparAtualizacoes,
 } = interfaceMod('seele/estilo', 'ESTILO');
 
 /** A superfície do editor. */
@@ -576,7 +597,7 @@ function aPagina() {
   if (!ultimo) return [texto('Consultando o tema do servidor…')];
   const tema = emEdicao();
 
-  // **Quem não administra recebe o tema, e não um formulário.**
+  // **Quem não tem a permissão recebe o tema, e não um formulário.**
   if (!podeEditar()) {
     return [
       caixa([ultimo.enabled
@@ -585,7 +606,7 @@ function aPagina() {
           + 'pessoal do SEELE continua valendo.'], { opacidade: 0.85 }),
       // A amostra de um tema desligado mostraria cores que ninguém vê.
       ...(ultimo.enabled ? [aAmostraDaConversa(ultimo.theme)] : []),
-      caixa(['Quem administra este servidor pode mudá-lo. Revisão ' + ultimo.revision + '.'],
+      caixa(['Mudá-lo pede a permissão «Mudar a aparência do servidor», que quem administra o servidor concede por cargo. Revisão ' + ultimo.revision + '.'],
         { corpo: 11, opacidade: 0.7 }),
       ...oResultadoDaAplicacao(),
     ];
@@ -813,7 +834,7 @@ async function gravar() {
   if (pares) throw new Error('O SEELE recusa este tema: ' + pares.map(fraseDoPar).join('; ') + '.');
   aviso = 'publicando…';
   try {
-    const resposta = await request(0, { op: 'save', revision: ultimo.revision, theme: tema });
+    const resposta = await acao(0, 'mudar-tema', { op: 'save', revision: ultimo.revision, theme: tema });
     ultimo = resposta;
     rascunho = null;
     aviso = 'publicado para todo mundo neste servidor';
@@ -828,7 +849,7 @@ async function gravar() {
 
 async function restaurar() {
   aviso = 'restaurando…';
-  const resposta = await request(0, { op: 'reset', revision: ultimo.revision });
+  const resposta = await acao(0, 'mudar-tema', { op: 'reset', revision: ultimo.revision });
   ultimo = resposta;
   rascunho = null;
   aviso = 'restaurado ao padrão do SEELE';

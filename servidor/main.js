@@ -1,4 +1,4 @@
-/* SEELE ESTILO — a metade de servidor, na API 6: guarda o tema, o declara ao servidor e avisa as janelas. Sem dependências e sem rede. */
+/* SEELE ESTILO — a metade de servidor, na API 7 (a 6 inteira, mais a ação «mudar-tema»): guarda o tema, o declara ao servidor e avisa as janelas. Sem dependências e sem rede. */
 (() => {
   'use strict';
   // A aparência com que o SEELE abre (`tokens.css`): `--seele-linha` é #241f19, e
@@ -82,7 +82,10 @@
           else declaracao={ ok:false, erro:(res && res.erro) || 'sem-resposta', ...(res && res.chave ? { chave:res.chave } : {}) };
         }
       } else {
-        if (ctx.admin!==true) fail('Somente o host ou administrador pode mudar o tema.');
+        // **A operação protegida só roda com a ação** (API 7): `ctx.acao` é escrita pelo HOST depois de conferir os cargos, e
+        // nunca vem do corpo do pedido. Nem `ctx.admin` nem `ctx.permissoes` decidem: a segunda é informativa (esconder botões)
+        // e chega também num ModRequest comum, que passaria sem o portão da ação.
+        if (ctx.acao!=='mudar-tema') fail('Mudar o tema pede a permissão «Mudar a aparência do servidor», pela ação.');
         if (r.revision!==state.revision) fail('O tema mudou em outro computador. Recarregue antes de salvar.');
         // Validar, declarar, e só então gravar: um tema que o servidor recusa
         // não entra no quintal.
@@ -94,7 +97,7 @@
         // A carga é a revisão: a janela pede o estado só se ela for maior.
         mundo.avisar({ carga:{ revision:state.revision } });
       }
-      return JSON.stringify({ok:true,...state,canEdit:ctx.admin===true,...(declaracao?{declaracao}:{})});
+      return JSON.stringify({ok:true,...state,canEdit:Array.isArray(ctx.permissoes) && ctx.permissoes.includes('mudar-tema'),...(declaracao?{declaracao}:{})});
     } catch(e) { return JSON.stringify({ok:false,error:e.message,...(e.erros?{erros:e.erros}:{})}); }
   };
 })();

@@ -119,12 +119,18 @@ const TETO_DO_AVISO = 1024;
  * `temas` é a lista das declarações que valeram, na ordem; `avisos`, a dos
  * avisos.
  */
-function metadeDeServidor({ codigo, manifesto, outroModEscolhido = false, agora = 100, vm = require('node:vm') }) {
+function metadeDeServidor({ codigo, manifesto, outroModEscolhido = false, agora = 100, vm = require('node:vm'), concessoes = null }) {
+  // **O HOST das ações (API 7).** Quem tem cada permissão é dos cargos, e não da janela nem do pedido. Por padrão a pessoa '1'
+  // (quem hospeda) tem todas as que o manifesto declara; `concessoes` ({ '2': ['mudar-tema'] }) dá a outras.
+  const declaradas = (manifesto.permissoes ?? []).map(p => p.acao);
+  const concedidas = pessoa => (concessoes ? concessoes[pessoa] ?? [] : pessoa === '1' ? declaradas : []).filter(a => declaradas.includes(a));
   const data = {};
   const files = new Map();
   const temas = [];
   const avisos = [];
-  const call = (pedido, contexto = { person: '1', channel: 1, admin: true, write: true }) => {
+  const call = (pedido, contextoCru = { person: '1', channel: 1, admin: true, write: true }) => {
+    // O contexto que o HOST escreve: `acao` é null num pedido comum, e `permissoes` é informativa.
+    const contexto = { acao: null, permissoes: concedidas(contextoCru.person), ...contextoCru };
     const quintal = structuredClone(data);
     const declarados = [];
     const avisados = [];
@@ -171,7 +177,16 @@ function metadeDeServidor({ codigo, manifesto, outroModEscolhido = false, agora 
     avisos.push(...avisados);
     return resposta;
   };
-  return { data, files, temas, avisos, call };
+  /**
+   * `SeeleMods.acao` do ponto de vista do servidor: confere a ação declarada e a permissão da pessoa ANTES de chamar a metade de
+   * servidor, e só então escreve o `contexto.acao`. A recusa volta como valor, como no produto.
+   */
+  const acao = (nome, pedido, contextoCru = { person: '1', channel: 1, admin: true, write: true }) => {
+    if (!declaradas.includes(nome)) return { ok: false, recusa: 'acao-nao-declarada' };
+    if (!concedidas(contextoCru.person).includes(nome)) return { ok: false, recusa: 'sem-permissao' };
+    return call(pedido, { ...contextoCru, acao: nome, permissoes: concedidas(contextoCru.person) });
+  };
+  return { data, files, temas, avisos, call, acao, concedidas };
 }
 
 module.exports = {

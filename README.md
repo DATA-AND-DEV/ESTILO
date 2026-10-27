@@ -1,6 +1,8 @@
-# SEELE MOD ESTILO — 4.0.0
+# SEELE MOD ESTILO — 5.0.0
 
-Requer **API de MOD 6**, e roda no **Servidor 1.0** (app 0.16). A linha do Servidor 0.15 tem a 3.1.1, na API 4. O cliente roda no executor de MODs do SEELE, sem acesso ao documento: ele declara o que quer ver e o produto monta.
+Requer **API de MOD 7**, e roda no **Servidor 2.0** (app 0.17). A linha do Servidor 1.0 (app 0.16) tem a 4.0.0, na API 6, e a do Servidor 0.15 tem a 3.1.1, na API 4. A 5.0.0 declara a permissão «Mudar a aparência do servidor» (`mudar-tema`): publicar e restaurar vão por `SeeleMods.acao`, e a metade de servidor só os executa quando o `contexto.acao` escrito pelo servidor é essa ação. **O que continua por `request`:** só a leitura (`view`), que qualquer pessoa pode fazer; as duas mutações (`save` e `reset`) são da ação. O contrato é o `api/v7.json`.
+
+> **Esta variante é da API 7, e não é a API 6 migrada.** Ela só roda no app 0.17 (Servidor 2.0): a 0.16 a recusa. A 4.0.0 (API 6) segue sendo a do app 0.16 e **não ganha** a ação. Atualizar da 4.0.0 para a 5.0.0 mantém o quintal (o tema, a revisão e se está ligado); o que muda é que publicar e restaurar só valem pela ação, e um pedido comum que imite a escrita é negado pelo servidor. O cliente roda no executor de MODs do SEELE, sem acesso ao documento: ele declara o que quer ver e o produto monta.
 
 ## O que ele faz
 
@@ -82,4 +84,4 @@ O destino precisa ser novo. O pacote contém somente `mod.json`, `cliente/main.j
 
 Antes da distribuição, valide instalação, hash, aceite, consulta, saída, reconexão e preservação de dados no SEELE nativo. Publicar uma nova versão requer avaliação do novo commit, atualização do catálogo e assinatura pelo indexador; mudar o código local não atualiza instalações existentes.
 
-Referência: o contrato da API 6 está em `api/v6.json` no repositório do SEELE.
+Referência: o contrato da API 6 está em `api/v7.json` no repositório do SEELE.

@@ -21,7 +21,7 @@ const {
   texto, botao, escolha,
   caixa, pilha, grade, separador, espaco,
   acoes, abas, aba, cor, interruptor, distintivo,
-  request, iniciar, dizer, dialogo, entrada, revogar, agruparAtualizacoes,
+  request, acao, iniciar, dizer, dialogo, entrada, revogar, agruparAtualizacoes,
 } = interfaceMod('seele/estilo', 'ESTILO');
 
 /** A superfície do editor. */
@@ -374,7 +374,7 @@ function aPagina() {
   if (!ultimo) return [texto('Consultando o tema do servidor…')];
   const tema = emEdicao();
 
-  // **Quem não administra recebe o tema, e não um formulário.**
+  // **Quem não tem a permissão recebe o tema, e não um formulário.**
   if (!podeEditar()) {
     return [
       caixa([ultimo.enabled
@@ -383,7 +383,7 @@ function aPagina() {
           + 'pessoal do SEELE continua valendo.'], { opacidade: 0.85 }),
       // A amostra de um tema desligado mostraria cores que ninguém vê.
       ...(ultimo.enabled ? [aAmostraDaConversa(ultimo.theme)] : []),
-      caixa(['Quem administra este servidor pode mudá-lo. Revisão ' + ultimo.revision + '.'],
+      caixa(['Mudá-lo pede a permissão «Mudar a aparência do servidor», que quem administra o servidor concede por cargo. Revisão ' + ultimo.revision + '.'],
         { corpo: 11, opacidade: 0.7 }),
       ...oResultadoDaAplicacao(),
     ];
@@ -611,7 +611,7 @@ async function gravar() {
   if (pares) throw new Error('O SEELE recusa este tema: ' + pares.map(fraseDoPar).join('; ') + '.');
   aviso = 'publicando…';
   try {
-    const resposta = await request(0, { op: 'save', revision: ultimo.revision, theme: tema });
+    const resposta = await acao(0, 'mudar-tema', { op: 'save', revision: ultimo.revision, theme: tema });
     ultimo = resposta;
     rascunho = null;
     aviso = 'publicado para todo mundo neste servidor';
@@ -626,7 +626,7 @@ async function gravar() {
 
 async function restaurar() {
   aviso = 'restaurando…';
-  const resposta = await request(0, { op: 'reset', revision: ultimo.revision });
+  const resposta = await acao(0, 'mudar-tema', { op: 'reset', revision: ultimo.revision });
   ultimo = resposta;
   rascunho = null;
   aviso = 'restaurado ao padrão do SEELE';
