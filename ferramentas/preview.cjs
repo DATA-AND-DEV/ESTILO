@@ -165,7 +165,14 @@ function cascaDoProduto() {
     'function aoFecharASuperficieDaPrevia(',
     'function entregarOAvisoDoMod(',
   ].map(cabeca => recortarDeclaracao(texto, cabeca, fonte));
-  const recorte = [bloco, ...avulsas].join('\n\n');
+  // **As que só a linha nova tem.** `podePedir` da API 8 (app 2.0) pergunta pelo
+  // poder `porta`; num checkout da linha da 6 a função não existe, e não faz
+  // falta. Sem ela, o laboratório sobre a 2.0 parava em `temOPoderPorta is not
+  // defined` antes de a entrada aparecer.
+  const daLinhaNova = ['function temOPoderPorta(']
+    .filter(cabeca => texto.includes(cabeca))
+    .map(cabeca => recortarDeclaracao(texto, cabeca, fonte));
+  const recorte = [bloco, ...avulsas, ...daLinhaNova].join('\n\n');
   const usadas = ['temaDosMods', 'previasDoTema', 'temaDoServidorEmVigor',
     'aplicarOTemaDoServidor', 'escreverOTemaDaSessao', 'contrasteEntre', 'CAPACIDADES_POR_API',
     'podePedir', 'projetarORetrato', 'cascaDoRetrato', 'recusaParaOMod', 'RECUSAS_AO_MOD',

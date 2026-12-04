@@ -47,15 +47,17 @@ const semeia = process.argv[5] ? JSON.parse(process.argv[5]) : [];
       filho.stdout.on('data', d => { const m = String(d).match(/http:\/\/127\.0\.0\.1:\d+/); if (m) { clearTimeout(t); ok(m[0]); } });
       filho.stderr.on('data', d => { clearTimeout(t); no(Error(String(d))); });
     });
-    const chamar = async (corpo, pessoa = '1') => {
-      const r = await (await fetch(url + '/pedido', {
+    // Um passo com `acao` vai pela ação declarada (API 7), como o `test:ui`:
+    // publicar o tema não vale mais por pedido comum.
+    const chamar = async (corpo, pessoa = '1', acao = null) => {
+      const r = await (await fetch(url + (acao ? '/acao' : '/pedido'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ servidor: 'a', pessoa, canal: 1, corpo }),
+        body: JSON.stringify({ servidor: 'a', pessoa, canal: 1, ...(acao ? { acao } : {}), corpo }),
       })).json();
       if (!r.ok) throw new Error(JSON.stringify(r));
       return r;
     };
-    for (const passo of semeia) await chamar(passo.corpo, passo.pessoa || '1');
+    for (const passo of semeia) await chamar(passo.corpo, passo.pessoa || '1', passo.acao || null);
 
     navegador = await chromium.launch({ headless: true });
     const medidas = process.env.ESTREITO ? [['estreito', 460, 900]] : [['largo', 1240, 820]];

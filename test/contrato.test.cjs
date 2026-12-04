@@ -50,10 +50,12 @@ test('contrato: o validador do tema do mundo de mentira responde como o vetor do
 });
 
 /**
- * **A cópia da v7 é a de hoje, e a v7 ainda pode emendar até a 0.17 sair** (`api/congeladas.sha256`, «v7 nasceu em
- * 24/10/2026»). O hash abaixo é o da cópia que este pacote leu; se o SEELE emendar a v7, copie de novo e atualize o número.
+ * **A cópia da v7 é a publicada.** A 0.17.1 (944924e4) publicou emendas de apresentação no v7.json, e a 0.17.3
+ * reconciliou `api/congeladas.sha256` com os mesmos bytes (d10e67f9…); é a v7 que o app 2.0.2 traz. Contra a cópia
+ * de antes (d7f423c1…) mudam só textos de apresentação do apelido verificado e da capa do operador: nenhum nome que
+ * o ESTILO escreve, nenhuma versão aceita.
  */
-const V7_DE_HOJE = 'd7f423c1ef43ac239bd68260d8dd8fa7813ab7697cd8003c8a0a9d3bccb37474';
+const V7_DE_HOJE = 'd10e67f96793d648ec0c5941c7d5c000ada385e4b707e5020b97df3f5f3908c7';
 test('contrato: a cópia é o v7.json de hoje, a API 7 aceita a 6 e tem a capacidade «acoes»', () => {
   const caminho = path.join(__dirname, 'contrato/v7.json');
   const bytes = fs.readFileSync(caminho);
