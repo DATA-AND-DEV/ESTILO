@@ -503,7 +503,7 @@ test('ESTILO: publicar grava, declara o tema ao servidor e tira a prévia', asyn
   assert.equal(w.temas.at(-1)?.acento, '#6bffb6', 'o tema não foi declarado ao servidor');
   assert.equal(c.previa(), null, 'a prévia ficou por cima do tema publicado');
   assert.equal(c.temaEmVigor()?.acento, '#6bffb6');
-  assert.equal(naPagina(c).get('gravar').dentro, 'PUBLICADO');
+  assert.equal(naPagina(c).get('gravar').dentro, 'Publicado');
   // O aviso da própria gravação chega antes da resposta dela, e não é outra
   // pessoa publicando.
   assert.doesNotMatch(oQueAPaginaDiz(c), /[Oo]utra pessoa publicou/);
@@ -646,14 +646,14 @@ test('ESTILO: o aviso da própria gravação, antes da resposta dela, não vira 
     'o aviso da própria gravação virou «outra pessoa publicou»');
   assert.equal(c.requests.length, pedidos, 'o aviso da própria gravação pediu o estado no meio da escrita (a escrita vai por acao, e não conta como request)');
   presas.forEach(soltar => soltar()); await assentar(20);
-  assert.equal(naPagina(c).get('gravar').dentro, 'PUBLICADO');
+  assert.equal(naPagina(c).get('gravar').dentro, 'Publicado');
 });
 
 // A7
 test('ESTILO: com o tema desligado, a página diz isso e PUBLICAR o liga', async () => {
   const w = world(); const c = client(w); await assentar(); await abrir(c);
   assert.equal(naPagina(c).get('gravar').desligado, false);
-  assert.match(oQueAPaginaDiz(c), /tema compartilhado está desligado/);
+  assert.match(oQueAPaginaDiz(c), /Tema do servidor desligado/);
   c.fire({ nome: 'botao', chave: 'gravar' }); await assentar(20);
   assert.equal(w.call({ op: 'view' }).enabled, true);
   assert.ok(w.temas.at(-1), 'publicar com o tema desligado não o declarou');
@@ -692,7 +692,7 @@ test('ESTILO: arredondamento e brilho se escolhem, aparecem na prévia e são pu
 test('ESTILO: a página diz o que o produto fez com o tema, pelo evento tema', async () => {
   const w = world(); publicar(w, padrao());
   const aplicado = client(w); await assentar(); await abrir(aplicado);
-  assert.match(oQueAPaginaDiz(aplicado), /Desenhado nesta sessão/);
+  assert.match(oQueAPaginaDiz(aplicado), /Aplicado nesta sessão/);
   const recusado = client(w, { recusarTema: [{ frente: 'texto', fundo: 'fundo', razao: 2, piso: 4.5 }] });
   await assentar(); await abrir(recusado);
   assert.match(oQueAPaginaDiz(recusado), /recusou/);
@@ -758,7 +758,7 @@ test('ESTILO: a redeclaração recusada depois da subida é dita a quem administ
   const w = world({ outroModEscolhido: true });
   w.data.theme = JSON.stringify({ revision: 3, theme: claro, enabled: true });
   const c = client(w); await assentar(); await abrir(c);
-  assert.match(oQueAPaginaDiz(c), /outro MOD/);
+  assert.match(oQueAPaginaDiz(c), /outro mod/i);
 });
 
 test('ESTILO: nenhuma página passa do teto por mensagem, inclusive a de conjuntos', async () => {
@@ -795,7 +795,7 @@ test('ESTILO (API 7): sem a permissão a página é só leitura e DIZ por quê',
   const w = world({ concessoes: { '1': [] } });
   const c = client(w); await assentar(); await abrir(c);
   assert.ok(!naPagina(c).has('gravar'), 'apareceu PUBLICAR para quem não tem a permissão');
-  assert.match(oQueAPaginaDiz(c), /pede a permissão «Mudar a aparência do servidor»/);
+  assert.match(oQueAPaginaDiz(c), /permissão «Mudar a aparência do servidor»/);
 });
 
 // A revogação no servidor vale com a UI já aberta: a janela ainda mostra PUBLICAR (ela não decide nada), o servidor nega, e a
@@ -829,4 +829,71 @@ test('ESTILO (API 7): num SEELE sem a capacidade «acoes», publicar diz isso em
   c.fire({ nome: 'botao', chave: 'gravar' }); await assentar(20);
   assert.equal(w.temaGuardado(), null);
   assert.match(oQueAPaginaDiz(c), /ações de MOD/);
+});
+
+// ---- a interface nova (5.0.1): estados que a página diz ----
+
+// **Uma consulta que falha ao abrir vira a página de erro, com o que fazer**, e
+// não um diálogo que não abre e um aviso que some em dez segundos.
+test('ESTILO: a consulta que falha ao abrir mostra o erro e «Tentar de novo», que recupera', async () => {
+  const w = world();
+  let falhar = true;
+  const c = client(w, {
+    request: (_id, canal, body) => (falhar ? { ok: false, error: 'tempo esgotado' } : w.call(body, '1', canal)),
+  });
+  await assentar(); await abrir(c);
+  assert.ok(c.superficies.get(ID)?.visivel, 'o diálogo não abriu quando a consulta falhou');
+  assert.match(oQueAPaginaDiz(c), /Não deu para carregar a aparência do servidor/);
+  assert.match(oQueAPaginaDiz(c), /tempo esgotado/);
+  assert.ok(naPagina(c).has('tentar'), 'a página de erro não oferece tentar de novo');
+  assert.ok(!naPagina(c).has('gravar'), 'a página de erro ofereceu publicar sem saber o que o servidor tem');
+  falhar = false;
+  c.fire({ nome: 'botao', chave: 'tentar' }); await assentar(20);
+  assert.ok(naPagina(c).has('gravar'), 'tentar de novo não trouxe o editor');
+  assert.ok(!naPagina(c).has('tentar'));
+});
+
+// Restaurar o que já é o padrão desligado não mudaria nada para ninguém.
+test('ESTILO: «Restaurar padrão» fica desligado quando o tema já é o padrão, desligado', async () => {
+  const w = world(); const c = client(w); await assentar(); await abrir(c);
+  assert.equal(naPagina(c).get('restaurar').desligado, true);
+  c.fire({ nome: 'cor', chave: 'accent', valor: '#6bffb6' }); await assentar();
+  assert.equal(naPagina(c).get('restaurar').desligado, false, 'com um rascunho, restaurar tem o que desfazer');
+});
+
+// A prévia recusada barra «Publicar para todos», e diz por quê no alto.
+test('ESTILO: a prévia recusada desliga publicar e diz o par no alto; a próxima mudança libera', async () => {
+  const w = world();
+  const c = client(w);
+  // A casca de mentira recusa o texto igual ao fundo pelos pisos do contrato.
+  await assentar(); await abrir(c);
+  c.fire({ nome: 'cor', chave: 'text', valor: '#050403' }); await assentar();
+  assert.equal(naPagina(c).get('gravar').desligado, true, 'publicar ficou ligado com a prévia recusada');
+  assert.match(oQueAPaginaDiz(c), /não aceita esta combinação/);
+  c.fire({ nome: 'cor', chave: 'text', valor: '#eae3cf' }); await assentar();
+  assert.equal(naPagina(c).get('gravar').desligado, false, 'consertar o campo não liberou publicar');
+  assert.doesNotMatch(oQueAPaginaDiz(c), /não aceita esta combinação/);
+});
+
+// **As colunas moram na classe**: o estilo do nó vira estilo em linha no
+// produto, e estilo em linha vence a consulta de contêiner (o celular ficava
+// com três cartões de conjunto espremidos).
+test('ESTILO: as grades não declaram colunas no nó, só na classe que a consulta muda', async () => {
+  const c = client(world()); await assentar(); await abrir(c);
+  const grades = [];
+  for (const aba of ['cores', 'forma', 'presets']) {
+    await naAba(c, aba);
+    const andar = no => {
+      if (!no || typeof no !== 'object') return;
+      if (Array.isArray(no)) return no.forEach(andar);
+      if (no.forma === 'grade') grades.push(no);
+      andar(no.dentro);
+    };
+    andar(c.superficies.get(ID).arvores.at(-1));
+  }
+  assert.ok(grades.length >= 3);
+  for (const g of grades) {
+    assert.equal(g.estilo?.colunas, undefined, 'uma grade declara colunas no nó: ' + g.classe);
+    assert.ok(g.classe, 'uma grade sem classe não muda de colunas no celular');
+  }
 });

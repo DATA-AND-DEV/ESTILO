@@ -241,8 +241,8 @@ function interfaceMod(id, titulo) {
 // sai a frase da página, e não de uma suposição sobre o que ele teria feito.
 
 const {
-  texto, botao, escolha,
-  caixa, pilha, grade, separador, espaco,
+  botao, escolha,
+  caixa, pilha, grade, espaco,
   acoes, abas, aba, cor, interruptor, distintivo,
   request, acao, iniciar, dizer, dialogo, entrada, revogar, agruparAtualizacoes,
 } = interfaceMod('seele/estilo', 'ESTILO');
@@ -251,31 +251,34 @@ const {
 const ID = 'estilo-aparencia';
 
 /** As seis cores, na ordem em que fazem sentido de cima para baixo. */
+//
+// **Os rótulos vão em caixa de frase**, como o resto da interface da 2.0
+// («Canais de texto», «Cancelar»). A caixa alta era o desenho da 0.19.
 const CORES = [
-  ['background', 'FUNDO'],
-  ['panel', 'PAINEL'],
-  ['text', 'TEXTO'],
-  ['muted', 'TEXTO APAGADO'],
-  ['accent', 'DESTAQUE'],
-  ['border', 'BORDA'],
+  ['background', 'Fundo'],
+  ['panel', 'Painel'],
+  ['text', 'Texto'],
+  ['muted', 'Texto secundário'],
+  ['accent', 'Destaque'],
+  ['border', 'Borda'],
 ];
 
 const DENSIDADES = [
-  { valor: 'compact', dentro: 'COMPACTA' },
-  { valor: 'comfortable', dentro: 'CONFORTÁVEL' },
+  { valor: 'compact', dentro: 'Compacta' },
+  { valor: 'comfortable', dentro: 'Confortável' },
 ];
 
 const FONTES = [
-  { valor: 'mono', dentro: 'MONOESPAÇADA' },
-  { valor: 'sans', dentro: 'SEM SERIFA' },
+  { valor: 'mono', dentro: 'Monoespaçada' },
+  { valor: 'sans', dentro: 'Sem serifa' },
 ];
 
 /** O arredondamento: o mesmo intervalo que o servidor e o produto conferem. */
-const RAIOS = [0, 2, 4, 8, 12, 16, 24].map(n => ({ valor: String(n), dentro: n === 0 ? 'RETO' : `${n} PX` }));
+const RAIOS = [0, 2, 4, 8, 12, 16, 24].map(n => ({ valor: String(n), dentro: n === 0 ? 'Retos' : `${n} px` }));
 
 const BRILHOS = [
-  { valor: 'nao', dentro: 'SEM BRILHO' },
-  { valor: 'sim', dentro: 'COM BRILHO' },
+  { valor: 'nao', dentro: 'Sem brilho' },
+  { valor: 'sim', dentro: 'Com brilho' },
 ];
 
 /** Os campos de cada aba, para uma recusa ir à aba dos campos dela. */
@@ -303,7 +306,7 @@ const PRESETS = [
   },
   {
     id: 'papel',
-    nome: 'PAPEL',
+    nome: 'Papel',
     tema: {
       background: '#12100e', panel: '#1b1815', text: '#f2ece0',
       muted: '#a2988a', accent: '#c9a227', border: '#4a423a',
@@ -312,7 +315,7 @@ const PRESETS = [
   },
   {
     id: 'profundo',
-    nome: 'PROFUNDO',
+    nome: 'Profundo',
     tema: {
       background: '#03060b', panel: '#081019', text: '#dbe7f2',
       muted: '#7e94ab', accent: '#38bdf8', border: '#1f3347',
@@ -370,10 +373,10 @@ const CAMPO_DO_TOKEN = {
 };
 
 const NOME_DO_TOKEN = {
-  fundo: 'o fundo', painel: 'o painel', texto: 'texto', apagado: 'texto apagado', acento: 'destaque', borda: 'borda',
+  fundo: 'o fundo', painel: 'o painel', texto: 'texto', apagado: 'texto secundário', acento: 'destaque', borda: 'borda',
   acentoFraco: 'o fundo do destaque',
   fosforo: 'o fósforo do SEELE', azul: 'o azul do SEELE', vermelho: 'o vermelho do SEELE',
-  apagadoSecundario: 'o texto apagado secundário do SEELE',
+  apagadoSecundario: 'o segundo tom de texto secundário do SEELE',
 };
 
 const numeroDito = n => String(Number(n)).replace('.', ',');
@@ -413,8 +416,14 @@ let tela = null;
 let aEntrada = null;
 /** A última recusa da entrada que foi dita, para não repeti-la. */
 let entradaRecusada = '';
-/** O recado da página: «publicando…», uma recusa, outra pessoa publicou. */
+/** O recado da página: uma recusa, ou outra pessoa que publicou. */
 let aviso = '';
+/** O recado é uma recusa? (Outra pessoa publicando é só informação.) */
+let avisoEErro = false;
+/** Os pares que o produto recusou na última prévia, ou nada. Barra publicar. */
+let recusaDaPrevia = null;
+/** Por que a primeira consulta falhou, para a página dizer e oferecer de novo. */
+let falhaAoCarregar = '';
 /** O pedido de escrita na rede — `'gravar'` ou `'restaurar'` —, ou nada. */
 let escrevendo = '';
 /** A maior revisão avisada enquanto uma escrita estava na rede. */
@@ -452,6 +461,7 @@ function guardarEstado(estado) {
     rascunho = sobreARevisaoNova(rascunho, ultimo.theme, estado.theme);
     aviso = 'Outra pessoa publicou a revisão ' + estado.revision + ' enquanto você editava. '
       + 'O que você não tinha mudado passou a ser o dela; o que você mudou continua seu.';
+    avisoEErro = false;
   }
   ultimo = estado;
 }
@@ -464,7 +474,7 @@ const amostraDeCor = (valor, tamanho = 28) => caixa([], {
   altura: tamanho,
   fundo: valor,
   borda: { largura: 1, cor: { tema: 'borda' } },
-  raio: 0,
+  raio: 4,
 }, { nomeAcessivel: 'Amostra de cor ' + valor });
 
 /**
@@ -474,33 +484,75 @@ const amostraDeCor = (valor, tamanho = 28) => caixa([], {
  * o tema em vigor. Todo o resto da página cita o tema (`{ tema: … }`).
  */
 function aAmostraDaConversa(tema) {
+  const raio = Number(tema.radius) || 0;
   return caixa([
     caixa([
-      caixa([], { largura: 24, altura: 24, raio: 0, fundo: tema.accent }),
+      caixa([], { largura: 28, altura: 28, raio, fundo: tema.accent }),
       pilha([
-        caixa(['Alguém'], { cor: tema.accent, peso: 'forte', corpo: 12 }),
-        caixa(['Assim fica uma mensagem neste servidor.'], { cor: tema.text, corpo: 12 }),
-        caixa(['há 2 minutos'], { cor: tema.muted, corpo: 10 }),
+        caixa(['Alguém'], { cor: tema.accent, peso: 'forte', corpo: 13 }),
+        caixa(['Assim fica uma mensagem neste servidor.'], { cor: tema.text, corpo: 13 }),
+        caixa(['há 2 minutos'], { cor: tema.muted, corpo: 11 }),
       ], { intervalo: 2, crescer: 1 }),
-    ], { direcao: 'linha', intervalo: 8, alinhar: 'inicio' }),
-    separador({ }),
+    ], { direcao: 'linha', intervalo: 10, alinhar: 'inicio' }),
     caixa([
-      caixa(['UM BOTÃO'], {
-        cor: tema.accent, borda: { largura: 1, cor: tema.accent }, preenchimento: 6, raio: Number(tema.radius) || 0, corpo: 11,
+      caixa(['Principal'], {
+        cor: tema.accent, borda: { largura: 1, cor: tema.accent }, preenchimento: 6, raio, corpo: 12,
       }),
-      caixa(['OUTRO'], {
-        cor: tema.muted, borda: { largura: 1, cor: tema.border }, preenchimento: 6, raio: Number(tema.radius) || 0, corpo: 11,
+      caixa(['Secundário'], {
+        cor: tema.muted, borda: { largura: 1, cor: tema.border }, preenchimento: 6, raio, corpo: 12,
       }),
-    ], { direcao: 'linha', intervalo: 8 }),
+    ], { direcao: 'linha', intervalo: 8, quebra: 'sim' }),
   ], {
     fundo: tema.panel,
     borda: { largura: 1, cor: tema.border },
-    preenchimento: 12,
-    intervalo: 10,
-    raio: Number(tema.radius) || 0,
+    preenchimento: 14,
+    intervalo: 12,
+    raio,
     ...(tema.glow ? { sombra: { x: 0, y: 0, desfoque: 12, cor: tema.accent + '66' } } : {}),
   }, { nomeAcessivel: 'Amostra da conversa' });
 }
+
+// ------------------------------------------------------- os textos da página
+
+/** Texto de apoio: menor, no tom secundário do tema em vigor. */
+const nota = dentro => caixa([dentro], { corpo: 12, entrelinha: 1.45, cor: { tema: 'apagado' }, larguraMaxima: 640 });
+
+/**
+ * Um recado na página: uma recusa, ou outra pessoa que publicou.
+ *
+ * O tema do produto só deixa citar seis cores, e nenhuma é a de erro: o
+ * destaque, na borda e no texto, é o que separa a recusa do resto. A palavra
+ * vem junto, para não depender só da cor.
+ */
+const recado = (dentro, tipo = 'info') => caixa([dentro], {
+  corpo: 12,
+  entrelinha: 1.45,
+  preenchimento: 12,
+  raio: 8,
+  fundo: { tema: 'painel' },
+  borda: { largura: 1, cor: { tema: tipo === 'erro' ? 'acento' : 'borda' } },
+  cor: { tema: tipo === 'erro' ? 'acento' : 'texto' },
+}, { nomeAcessivel: tipo === 'erro' ? 'Erro' : 'Aviso' });
+
+/** O selo de estado: «Publicado», «Desligado», «Rascunho». */
+const selo = (dentro, forte = false) => distintivo([dentro], {
+  borda: { largura: 1, cor: { tema: forte ? 'acento' : 'borda' } },
+  cor: { tema: forte ? 'acento' : 'apagado' },
+  corpo: 11,
+  peso: 'forte',
+});
+
+/**
+ * A linha de situação, no alto: o que vale agora, numa frase, e o selo.
+ * Antes, o estado do tema era uma frase solta no meio da página.
+ */
+const situacao = (titulo, explicacao, seloDela) => caixa([
+  pilha([
+    caixa([titulo], { familia: 'sans', peso: 'forte', corpo: 15, cor: { tema: 'texto' } }),
+    nota(explicacao),
+  ], { intervalo: 4, crescer: 1, base: 0, larguraMinima: 220 }),
+  ...(seloDela ? [seloDela] : []),
+], { direcao: 'linha', alinhar: 'inicio', distribuir: 'entre', intervalo: 12, quebra: 'sim' });
 
 // -------------------------------------------------------------- a página
 
@@ -514,46 +566,45 @@ const inicialDe = chave => {
 
 function aAbaDeCores(tema) {
   return [
-    caixa(['Seis cores, e o que decide se a conversa se lê é a relação entre '
-      + 'elas. A amostra acima responde a cada troca.'],
-    { corpo: 12, opacidade: 0.7, entrelinha: 1.45, larguraMaxima: 620 }),
+    nota('Texto, texto secundário e destaque precisam de contraste de 4,5:1 sobre o fundo e sobre o painel. '
+      + 'A amostra mostra cada mudança.'),
     // Duas colunas num diálogo largo; uma, num contêiner estreito (o celular).
     grade(CORES.map(([chave, rotulo]) => cor(chave, rotulo, tema[chave], { inicial: inicialDe(chave) })),
-      { colunas: 2, intervalo: 20 }, { classe: 'duas-colunas' }),
+      { intervalo: 20 }, { classe: 'duas-colunas' }),
   ];
 }
 
 function aAbaDeForma(tema) {
   return [
-    caixa(['Espaçamento, tipo e cantos. O SEELE abre em canto reto e sem '
-      + 'sombra; um tema de servidor pode levantar os dois. A densidade vale '
-      + 'para o que os MODs desenham.'], { corpo: 11, opacidade: 0.75 }),
+    nota('Espaçamento, tipo de letra e cantos. O padrão do SEELE é canto reto e sem brilho. '
+      + 'A densidade vale também para o que os mods desenham.'),
     grade([
-      escolha('density', 'DENSIDADE', tema.density, DENSIDADES, { inicial: inicialDe('density') }),
-      escolha('font', 'FONTE', tema.font, FONTES, { inicial: inicialDe('font') }),
-      escolha('radius', 'ARREDONDAMENTO', String(tema.radius ?? 0), RAIOS, { inicial: inicialDe('radius') }),
-      escolha('glow', 'BRILHO', tema.glow ? 'sim' : 'nao', BRILHOS, { inicial: inicialDe('glow') }),
-    ], { colunas: 2, intervalo: 20 }, { classe: 'duas-colunas' }),
+      escolha('density', 'Densidade', tema.density, DENSIDADES, { inicial: inicialDe('density') }),
+      escolha('font', 'Tipo de letra', tema.font, FONTES, { inicial: inicialDe('font') }),
+      escolha('radius', 'Cantos', String(tema.radius ?? 0), RAIOS, { inicial: inicialDe('radius') }),
+      escolha('glow', 'Brilho', tema.glow ? 'sim' : 'nao', BRILHOS, { inicial: inicialDe('glow') }),
+    ], { intervalo: 20 }, { classe: 'duas-colunas' }),
   ];
 }
 
 function aAbaDePresets(tema) {
   return [
-    caixa(['Um ponto de partida, e não um modo: escolher um conjunto preenche '
-      + 'as seis cores e a forma, e tudo continua editável depois.'],
-    { corpo: 11, opacidade: 0.75 }),
-    grade(PRESETS.map(preset => caixa([
-      caixa([preset.nome], { peso: 'forte', corpo: 12 }),
-      caixa(CORES.map(([chave]) => amostraDeCor(preset.tema[chave], 20)),
-        { direcao: 'linha', intervalo: 4 }),
-      aAmostraDaConversa(preset.tema),
-      acoes([botao('preset-' + preset.id, 'USAR ESTE', eOMesmoConjunto(preset, tema))]),
-    ], {
-      intervalo: 8,
-      preenchimento: 12,
-      borda: { largura: 1, cor: { tema: 'borda' } },
-      raio: 0,
-    })), { colunas: 3, intervalo: 12 }, { classe: 'presets' }),
+    nota('Pontos de partida: um conjunto preenche as cores e a forma, e tudo continua editável.'),
+    grade(PRESETS.map(preset => {
+      const emUso = eOMesmoConjunto(preset, tema);
+      return caixa([
+        caixa([preset.nome], { familia: 'sans', peso: 'forte', corpo: 14 }),
+        caixa(CORES.map(([chave]) => amostraDeCor(preset.tema[chave], 18)),
+          { direcao: 'linha', intervalo: 4, quebra: 'sim' }),
+        aAmostraDaConversa(preset.tema),
+        acoes([botao('preset-' + preset.id, emUso ? 'Em uso' : 'Usar este', emUso)]),
+      ], {
+        intervalo: 10,
+        preenchimento: 14,
+        borda: { largura: 1, cor: { tema: emUso ? 'acento' : 'borda' } },
+        raio: 10,
+      });
+    }), { intervalo: 12 }, { classe: 'presets' }),
   ];
 }
 
@@ -561,14 +612,21 @@ function aAbaDePresets(tema) {
 const eOMesmoConjunto = (preset, tema) =>
   Object.keys(preset.tema).every(chave => preset.tema[chave] === tema?.[chave]);
 
-/** As classes da página: o que muda quando a superfície aperta. */
+/**
+ * As classes da página: o que muda quando a superfície aperta.
+ *
+ * **As colunas moram na classe, e não no estilo do nó.** O estilo do nó vira
+ * estilo em linha no produto, e estilo em linha vence a consulta de contêiner:
+ * com `colunas: 2` no nó, o celular a 390 px ficava com duas colunas de cores
+ * e três cartões de conjunto espremidos, uma palavra por linha.
+ */
 const CLASSES_DA_PAGINA = {
   'duas-colunas': {
-    base: {},
+    base: { colunas: 2 },
     consultas: [{ ateLargura: 560, estilo: { colunas: 1 } }],
   },
   presets: {
-    base: {},
+    base: { colunas: 3 },
     consultas: [
       { ateLargura: 900, estilo: { colunas: 2 } },
       { ateLargura: 560, estilo: { colunas: 1 } },
@@ -576,94 +634,120 @@ const CLASSES_DA_PAGINA = {
   },
 };
 
-/** Um título de grupo, no apagado do tema em vigor. */
-function grupo(nome) {
-  return caixa([nome], {
-    familia: 'sans', peso: 'forte', corpo: 13, espacamento: 1, transformar: 'maiuscula', cor: { tema: 'apagado' },
-  });
-}
-
 /** O que o servidor disse sobre a redeclaração do tema depois da subida. */
 function aDeclaracao() {
   const erro = ultimo?.declaracao?.erro;
   if (!erro) return [];
   const porque = erro === 'tema-de-outro-mod'
-    ? 'a aparência deste servidor é de outro MOD; quem administra escolhe qual na gestão de MODs'
-    : 'o SEELE recusou (' + erro + ')';
-  return [caixa(['O tema publicado não chegou ao servidor: ' + porque + '.'], { corpo: 11, cor: { tema: 'acento' } })];
+    ? 'a aparência deste servidor é de outro mod. Quem administra escolhe qual na gestão de mods'
+    : 'o SEELE recusou (' + erro + '). Ajuste e publique de novo';
+  return [recado('O tema publicado não está valendo: ' + porque + '.', 'erro')];
+}
+
+/** O aviso de que a aparência não carregou, com o que fazer. */
+function aFalha() {
+  return [
+    situacao('Não deu para carregar a aparência do servidor', falhaAoCarregar),
+    acoes([botao('tentar', 'Tentar de novo', false, { variante: 'primaria' })]),
+  ];
+}
+
+/**
+ * O produto disse que aplicou o tema publicado nesta sessão (evento `tema`)?
+ * Vai junto da frase da situação, e não solto na página.
+ */
+const aplicadoAqui = () => Boolean(desfecho) && !desfecho.previa && !['nativo', 'recusado'].includes(desfecho.estado);
+const eAplicado = () => (aplicadoAqui() ? ' Aplicado nesta sessão.' : '');
+
+/** O tema já é o padrão, desligado? Restaurar não mudaria nada. */
+const jaEOPadrao = () => !ultimo?.enabled && !mudou() && eOMesmoConjunto(PRESETS[0], ultimo?.theme);
+
+/** A situação de quem edita: o que vale para todos, e o que é só rascunho. */
+function aSituacaoDeQuemEdita() {
+  if (mudou()) {
+    return situacao('Mudanças não publicadas',
+      previaLigada
+        ? 'Só você vê a prévia, nesta sessão. Publique para valer para todo mundo.'
+        : 'A prévia está desligada: você vê o tema publicado, e o rascunho fica guardado.',
+      selo('Rascunho', true));
+  }
+  if (ultimo.enabled) {
+    return situacao('Tema do servidor ligado',
+      'Todo mundo neste servidor vê este tema. Revisão ' + ultimo.revision + '.' + eAplicado(),
+      selo('Publicado'));
+  }
+  return situacao('Tema do servidor desligado',
+    'Quem entra vê a aparência padrão do SEELE. Publicar liga este tema para todo mundo.',
+    selo('Desligado'));
 }
 
 function aPagina() {
-  if (!ultimo) return [texto('Consultando o tema do servidor…')];
+  if (!ultimo) return falhaAoCarregar ? aFalha() : [nota('Carregando a aparência do servidor…')];
   const tema = emEdicao();
 
   // **Quem não tem a permissão recebe o tema, e não um formulário.**
   if (!podeEditar()) {
     return [
-      caixa([ultimo.enabled
-        ? 'Este é o tema deste servidor. Ele vale enquanto você está aqui.'
-        : 'Este servidor não tem tema compartilhado ligado. A sua aparência '
-          + 'pessoal do SEELE continua valendo.'], { opacidade: 0.85 }),
+      situacao('Tema deste servidor',
+        ultimo.enabled
+          ? 'Todo mundo aqui vê este tema enquanto está no servidor.' + eAplicado()
+          : 'Este servidor usa a aparência padrão do SEELE. A sua aparência pessoal continua valendo.',
+        selo(ultimo.enabled ? 'Ligado' : 'Desligado')),
       // A amostra de um tema desligado mostraria cores que ninguém vê.
       ...(ultimo.enabled ? [aAmostraDaConversa(ultimo.theme)] : []),
-      caixa(['Mudá-lo pede a permissão «Mudar a aparência do servidor», que quem administra o servidor concede por cargo. Revisão ' + ultimo.revision + '.'],
-        { corpo: 11, opacidade: 0.7 }),
       ...oResultadoDaAplicacao(),
+      // A revisão 0 é a de um servidor onde ninguém publicou: não diz nada.
+      nota((ultimo.revision > 0 ? 'Revisão ' + ultimo.revision + '. ' : '')
+        + 'Para mudar, é preciso a permissão «Mudar a aparência do servidor», que quem administra concede por cargo.'),
     ];
   }
 
   // **Publicar também é ligar**: com o tema desligado, o que está guardado não
-  // está em vigor, e dizer PUBLICADO sobre ele seria dizer o contrário.
+  // está em vigor, e dizer «Publicado» sobre ele seria dizer o contrário.
   const publicavel = mudou() || !ultimo.enabled;
+  // Uma prévia recusada não vai ao servidor: os campos dizem o porquê.
+  const barrado = Boolean(recusaDaPrevia);
 
   return [
+    aSituacaoDeQuemEdita(),
+    ...aDeclaracao(),
+    ...(aviso ? [recado(aviso, avisoEErro ? 'erro' : 'info')] : []),
+    ...(barrado ? [recado('O SEELE não aceita esta combinação: ' + recusaDaPrevia.map(fraseDoPar).join('; ')
+      + '. Ajuste os campos marcados para publicar.', 'erro')] : []),
+    ...oResultadoDaAplicacao(),
+
     pilha([
-      caixa([
-        grupo('Como a conversa fica'),
-        ...(mudou() ? [distintivo(['NÃO PUBLICADO'],
-          { borda: { largura: 1, cor: { tema: 'acento' } }, cor: { tema: 'acento' }, corpo: 10 })] : []),
-      ], { direcao: 'linha', alinhar: 'fim', distribuir: 'entre', intervalo: 12, quebra: 'sim' }),
       aAmostraDaConversa(tema),
       caixa([
         // **Ver ou não a prévia não é alteração**: o inicial é o próprio valor.
         // Sem ele, o produto compara com o da primeira montagem, e desligar a
         // prévia faria fechar perguntar «fechar sem gravar?» por nada.
-        interruptor('previa', 'VER SÓ NA MINHA SESSÃO', previaLigada, { inicial: previaLigada }),
-        caixa([previaLigada
+        interruptor('previa', 'Prévia na minha sessão', previaLigada, { inicial: previaLigada }),
+        nota(previaLigada
           ? 'O que você escolher aparece só para você até publicar.'
-          : 'Você está vendo o tema publicado, e não o que está editando.'],
-        { corpo: 11, opacidade: 0.7, crescer: 1, base: 0, larguraMinima: 200 }),
+          : 'Você vê o tema publicado, e não o que está editando.'),
       ], { direcao: 'linha', alinhar: 'centro', intervalo: 12, quebra: 'sim' }),
-      ...(ultimo.enabled ? [] : [caixa(['O tema compartilhado está desligado: quem entra vê a '
-        + 'aparência padrão do SEELE. Publicar liga este tema para todo mundo.'],
-      { corpo: 11, opacidade: 0.85 })]),
-    ], { intervalo: 14 }),
-
-    separador(),
+    ], { intervalo: 12 }),
 
     // **Só o conteúdo da aba aberta atravessa a ponte**: as três juntas não
     // cabiam numa mensagem de 12 KiB.
     abas('aba', abaAberta, [
-      aba('cores', 'CORES', abaAberta === 'cores' ? aAbaDeCores(tema) : []),
-      aba('forma', 'FORMA', abaAberta === 'forma' ? aAbaDeForma(tema) : []),
-      aba('presets', 'CONJUNTOS', abaAberta === 'presets' ? aAbaDePresets(tema) : []),
+      aba('cores', 'Cores', abaAberta === 'cores' ? aAbaDeCores(tema) : []),
+      aba('forma', 'Forma', abaAberta === 'forma' ? aAbaDeForma(tema) : []),
+      aba('presets', 'Conjuntos', abaAberta === 'presets' ? aAbaDePresets(tema) : []),
     ]),
-
-    ...aDeclaracao(),
-    ...(aviso ? [caixa([aviso], { corpo: 11, cor: { tema: 'acento' } })] : []),
-    ...oResultadoDaAplicacao(),
 
     acoes([
       // O produto pergunta com as palavras dele, e o `botao` só chega depois
       // do sim.
-      botao('restaurar', 'RESTAURAR PADRÃO', Boolean(escrevendo), {
+      botao('restaurar', 'Restaurar padrão', Boolean(escrevendo) || jaEOPadrao(), {
         variante: 'discreta',
-        confirmar: 'Isto muda a aparência para todo mundo neste servidor: o tema volta ao padrão do SEELE e fica desligado.',
+        confirmar: 'O tema volta ao padrão do SEELE e fica desligado para todo mundo neste servidor.',
         ...(escrevendo === 'restaurar' ? { emProgresso: true } : {}),
       }),
       espaco(),
-      botao('descartar', 'DESCARTAR', !mudou() || Boolean(escrevendo), { variante: 'discreta' }),
-      botao('gravar', publicavel ? 'PUBLICAR PARA O SERVIDOR' : 'PUBLICADO', !publicavel || Boolean(escrevendo),
+      botao('descartar', 'Descartar', !mudou() || Boolean(escrevendo), { variante: 'discreta' }),
+      botao('gravar', publicavel ? 'Publicar para todos' : 'Publicado', !publicavel || barrado || Boolean(escrevendo),
         { variante: 'primaria', ...(escrevendo === 'gravar' ? { emProgresso: true } : {}) }),
     ], true),
   ];
@@ -672,29 +756,24 @@ function aPagina() {
 /**
  * O que o produto **fez**, pelo último evento `tema`: aplicado, recusado com
  * os pares, ou o desenho do SEELE por escolha de quem vê. Nada aqui é suposto.
+ *
+ * A prévia aplicada não se repete aqui: o selo «Prévia» é do produto, e a
+ * situação no alto já a diz.
  */
 function oResultadoDaAplicacao() {
   if (!desfecho) return [];
   if (desfecho.estado === 'nativo') {
-    return [caixa(['Nesta máquina, a aparência deste servidor está no desenho do SEELE, por escolha '
-      + 'de quem usa (CONFIGURAÇÕES › MODS).'], { corpo: 11, opacidade: 0.7 })];
+    return [recado('Nesta máquina, este servidor aparece com o desenho do SEELE: é a escolha feita em '
+      + 'Configurações › Mods.')];
   }
   if (desfecho.estado === 'recusado') {
-    return [caixa(['O SEELE recusou ' + (desfecho.previa ? 'a prévia' : 'o tema publicado') + ' nesta sessão: '
-      + (desfecho.pares ?? []).map(fraseDoPar).join('; ') + '.'], { corpo: 11, cor: { tema: 'acento' } })];
+    // A recusa da prévia já está no recado de cima, com os campos marcados.
+    if (desfecho.previa && recusaDaPrevia) return [];
+    return [recado('O SEELE recusou ' + (desfecho.previa ? 'a prévia' : 'o tema publicado') + ' nesta sessão: '
+      + (desfecho.pares ?? []).map(fraseDoPar).join('; ') + '.', 'erro')];
   }
-  const tema = desfecho.previa ? rascunho : (ultimo?.enabled ? ultimo.theme : null);
-  if (!tema) return [];
-  const valores = paraOProduto(tema);
-  const partes = [
-    valores.arredondamento ? 'arredondamento ' + valores.arredondamento + ' px' : 'cantos retos',
-    valores.brilho ? 'com brilho' : 'sem brilho',
-    valores.densidade === 'confortavel' ? 'densidade confortável' : 'densidade compacta',
-    valores.fonte === 'sans' ? 'sem serifa' : 'monoespaçada',
-    valores.modo === 'claro' ? 'modo claro' : 'modo escuro',
-  ];
-  return [caixa([(desfecho.previa ? 'Prévia nesta sessão: ' : 'Desenhado nesta sessão: ') + partes.join(' · ') + '.'],
-    { corpo: 11, opacidade: 0.7 })];
+  // Aplicado: a situação no alto já o diz (`eAplicado`).
+  return [];
 }
 
 // --------------------------------------------------------- montar a página
@@ -748,6 +827,7 @@ async function limparErros() {
 
 /** Tira a prévia deste MOD, se há uma. */
 async function tirarPrevia() {
+  recusaDaPrevia = null;
   if (!previaAplicada) return;
   previaAplicada = false;
   await SeeleUI.tema(null, { previa: true });
@@ -763,9 +843,11 @@ async function pedirPrevia(tema) {
   try {
     await SeeleUI.tema(paraOProduto(tema), { previa: true, superficie: ID });
     previaAplicada = true;
+    recusaDaPrevia = null;
     return null;
   } catch (falha) {
     if (falha?.erro === 'contraste' && Array.isArray(falha.pares)) {
+      recusaDaPrevia = falha.pares;
       await marcarErros(errosDosPares(falha.pares));
       return falha.pares;
     }
@@ -784,8 +866,29 @@ async function acertarAPrevia() {
 
 async function consultar() {
   guardarEstado(await request(0, { op: 'view' }));
+  falhaAoCarregar = '';
   await registrarAEntrada();
 }
+
+/**
+ * Consulta para a tela: a falha vira a página de erro, com «Tentar de novo»,
+ * em vez de um diálogo que não abre e um aviso que some.
+ */
+async function consultarParaATela() {
+  try {
+    await consultar();
+  } catch (erro) {
+    const motivo = erro?.message || String(erro);
+    if (ultimo) mostrarRecado('Não deu para atualizar a aparência do servidor: ' + motivo, true);
+    else falhaAoCarregar = 'O servidor não respondeu à consulta (' + motivo + '). Confira a conexão e tente de novo.';
+  }
+}
+
+function mostrarRecado(texto, eErro) {
+  aviso = texto;
+  avisoEErro = eErro;
+}
+const limparRecado = () => mostrarRecado('', false);
 
 /** A entrada da navegação, fora da barra de quem não edita. */
 async function registrarAEntrada() {
@@ -815,7 +918,7 @@ async function abrirAparencia() {
   // não publicado pergunta antes: é o produto, para toda superfície suja.
   tela ??= await dialogo(ID, 'Aparência do servidor', { tamanho: { largura: 980 } });
   await tela.classes(CLASSES_DA_PAGINA);
-  await consultar();
+  await consultarParaATela();
   // Abrir monta sempre: é a única volta em que o produto pode não ter a árvore.
   montado = null;
   sujaMontada = null;
@@ -830,14 +933,14 @@ async function gravar() {
   // **Publicar só o que a casca aceita.** O servidor guarda e manda o tema a
   // todos, e cada janela confere os pares de novo: um tema que elas recusam
   // deixaria o servidor inteiro com a aparência padrão.
-  const pares = await pedirPrevia(tema);
-  if (pares) throw new Error('O SEELE recusa este tema: ' + pares.map(fraseDoPar).join('; ') + '.');
-  aviso = 'publicando…';
+  // A recusa fica no recado de cima, com os campos marcados.
+  if (await pedirPrevia(tema)) return;
+  limparRecado();
   try {
     const resposta = await acao(0, 'mudar-tema', { op: 'save', revision: ultimo.revision, theme: tema });
     ultimo = resposta;
     rascunho = null;
-    aviso = 'publicado para todo mundo neste servidor';
+    // A situação no alto passa a dizer «Publicado»: não há recado a mais.
   } catch (falha) {
     if (falha.erros) await marcarErros(falha.erros);
     throw falha;
@@ -848,11 +951,10 @@ async function gravar() {
 }
 
 async function restaurar() {
-  aviso = 'restaurando…';
+  limparRecado();
   const resposta = await acao(0, 'mudar-tema', { op: 'reset', revision: ultimo.revision });
   ultimo = resposta;
   rascunho = null;
-  aviso = 'restaurado ao padrão do SEELE';
   await tirarPrevia();
 }
 
@@ -864,7 +966,7 @@ async function escrever(qual) {
   try {
     await (qual === 'gravar' ? gravar() : restaurar());
   } catch (erro) {
-    aviso = erro.message || String(erro);
+    mostrarRecado((qual === 'gravar' ? 'Não foi publicado: ' : 'Não foi restaurado: ') + (erro.message || String(erro)), true);
   } finally {
     escrevendo = '';
   }
@@ -909,7 +1011,7 @@ iniciar({
     // «será perdido».
     if (evento.nome === 'fechar' && evento.descartou === true && evento.superficie === ID) {
       rascunho = null;
-      aviso = '';
+      limparRecado();
       await tirarPrevia();
       await repintar();
       return;
@@ -937,7 +1039,8 @@ iniciar({
         evento.chave === 'radius' ? Number(evento.valor) || 0
           : evento.chave === 'glow' ? evento.valor === 'sim'
             : evento.valor;
-      aviso = '';
+      limparRecado();
+      recusaDaPrevia = null;
       await limparErros();
       await acertarAPrevia();
       await repintar();
@@ -950,7 +1053,8 @@ iniciar({
       const preset = PRESETS.find(p => p.id === evento.chave.slice('preset-'.length));
       if (!preset) return;
       rascunho = { ...(ultimo?.theme ?? {}), ...preset.tema };
-      aviso = '';
+      limparRecado();
+      recusaDaPrevia = null;
       await limparErros();
       await acertarAPrevia();
       await repintar();
@@ -959,9 +1063,16 @@ iniciar({
 
     if (evento.chave === 'descartar') {
       rascunho = null;
-      aviso = '';
+      limparRecado();
       await limparErros();
       await tirarPrevia();
+      await repintar();
+      return;
+    }
+
+    if (evento.chave === 'tentar') {
+      await consultarParaATela();
+      await acertarAPrevia();
       await repintar();
       return;
     }

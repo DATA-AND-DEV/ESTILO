@@ -1,6 +1,6 @@
-# SEELE MOD ESTILO — 5.0.0
+# SEELE MOD ESTILO — 5.0.1
 
-Requer **API de MOD 7**, e roda no **Servidor 2.0** (app 0.17). A linha do Servidor 1.0 (app 0.16) tem a 4.0.0, na API 6, e a do Servidor 0.15 tem a 3.1.1, na API 4. A 5.0.0 declara a permissão «Mudar a aparência do servidor» (`mudar-tema`): publicar e restaurar vão por `SeeleMods.acao`, e a metade de servidor só os executa quando o `contexto.acao` escrito pelo servidor é essa ação. **O que continua por `request`:** só a leitura (`view`), que qualquer pessoa pode fazer; as duas mutações (`save` e `reset`) são da ação. O contrato é o `api/v7.json`.
+Requer **API de MOD 7**, e roda no **Servidor 2.0** (app 0.17 em diante; o app 2.0.2 aceita as APIs 8, 7 e 6). A linha do Servidor 1.0 (app 0.16) tem a 4.0.0, na API 6, e a do Servidor 0.15 tem a 3.1.1, na API 4. A 5.0.0 declara a permissão «Mudar a aparência do servidor» (`mudar-tema`): publicar e restaurar vão por `SeeleMods.acao`, e a metade de servidor só os executa quando o `contexto.acao` escrito pelo servidor é essa ação. **O que continua por `request`:** só a leitura (`view`), que qualquer pessoa pode fazer; as duas mutações (`save` e `reset`) são da ação. O contrato é o `api/v7.json`.
 
 > **Esta variante é da API 7, e não é a API 6 migrada.** Ela só roda no app 0.17 (Servidor 2.0): a 0.16 a recusa. A 4.0.0 (API 6) segue sendo a do app 0.16 e **não ganha** a ação. Atualizar da 4.0.0 para a 5.0.0 mantém o quintal (o tema, a revisão e se está ligado); o que muda é que publicar e restaurar só valem pela ação, e um pedido comum que imite a escrita é negado pelo servidor. O cliente roda no executor de MODs do SEELE, sem acesso ao documento: ele declara o que quer ver e o produto monta.
 
@@ -9,9 +9,9 @@ Requer **API de MOD 7**, e roda no **Servidor 2.0** (app 0.17). A linha do Servi
 Quem administra o servidor escolhe a aparência dele, e quem entra a recebe na própria sessão.
 
 - **O tema é do servidor.** O manifesto declara `"tema": true`, a porta que o SEELE mostra no aceite. Ao publicar, a metade de servidor declara o tema com `mundo.tema`; o servidor o guarda e o manda a quem conecta, e o SEELE o aplica antes de desenhar a sessão. Quem entra recebe o tema sem abrir o ESTILO.
-- **Uma entrada «Aparência do servidor»** na navegação abre um diálogo com a amostra de uma conversa, as seis cores em seletores, a forma (densidade, fonte, arredondamento e brilho) e três conjuntos prontos. Para quem não administra, a entrada fica fora da barra (`listarNaBarra: false`) e o diálogo só mostra o tema em vigor, sem controles.
-- **Prévia antes de publicar.** O que quem administra escolhe aparece só na sessão dela, com o selo «PRÉVIA NÃO PUBLICADA» do SEELE, até PUBLICAR PARA O SERVIDOR. Desligar «VER SÓ NA MINHA SESSÃO» volta ao tema publicado sem perder o rascunho; DESCARTAR, ou fechar descartando, volta ao que o servidor tem.
-- **RESTAURAR PADRÃO** pede confirmação, grava a aparência padrão e desliga o tema compartilhado.
+- **Uma entrada «Aparência do servidor»** na navegação abre um diálogo com a situação do tema no alto (ligado, desligado ou rascunho), a amostra de uma conversa, as seis cores em seletores, a forma (densidade, tipo de letra, cantos e brilho) e três conjuntos prontos. Para quem não administra, a entrada fica fora da barra (`listarNaBarra: false`) e o diálogo só mostra o tema em vigor, sem controles.
+- **Prévia antes de publicar.** O que quem administra escolhe aparece só na sessão dela, com o selo de prévia do SEELE, até «Publicar para todos». Desligar «Prévia na minha sessão» volta ao tema publicado sem perder o rascunho; «Descartar», ou fechar descartando, volta ao que o servidor tem. Uma prévia que o SEELE recusa desliga «Publicar para todos» e diz o par no alto, com os campos marcados.
+- **«Restaurar padrão»** pede confirmação, grava a aparência padrão e desliga o tema compartilhado. Fica desligado quando o tema já é o padrão, desligado.
 - **Sem consulta em laço.** Quem grava faz a metade de servidor avisar as janelas (`mundo.avisar`), e cada uma consulta de novo só então: quem está com o diálogo aberto vê a revisão nova.
 
 O tema vai ao SEELE com estes nomes:
@@ -41,6 +41,17 @@ O modo não é escolha: ele segue o fundo pela conta do SEELE, e o SEELE recusa 
 O que o SEELE fez com o tema chega ao diálogo: aplicado, recusado com os pares, ou o desenho do SEELE, quando quem usa a máquina escolheu que o SEELE desenha a aparência (CONFIGURAÇÕES › MODS).
 
 **Um tema por servidor.** Se outro MOD de tema é o escolhido, publicar é recusado com «A aparência deste servidor é de outro MOD». Quem administra escolhe qual na gestão de MODs.
+
+## A 5.0.1: a interface nova
+
+**Só o cliente muda.** O manifesto, a API (7), a permissão, a metade de servidor e o quintal são os da 5.0.0: quem tem a 5.0.0 publicada e atualiza não perde nada, e uma janela com a 5.0.0 e outra com a 5.0.1 no mesmo servidor falam o mesmo protocolo.
+
+- **Os textos em caixa de frase**, como o resto da interface da 2.0 («Publicar para todos», «Cores», «Texto secundário»). A caixa alta era o desenho da 0.19.
+- **A situação no alto**: o que vale agora para todo mundo, numa frase, e um selo («Publicado», «Desligado», «Rascunho»). Antes, o estado do tema era uma frase solta no meio da página.
+- **Os estados que faltavam**: a consulta que falha ao abrir mostra o erro e «Tentar de novo», em vez de um diálogo que não abria; a prévia recusada barra publicar e diz o par no alto; restaurar o que já é o padrão fica desligado; a revisão 0 não é dita.
+- **Menos ruído**: sai a lista técnica «arredondamento 8 px · com brilho · …» e o recado «publicado para todo mundo» (a situação já o diz). Os recados que ficam (uma recusa, outra pessoa que publicou) vão num quadro, no alto.
+- **As colunas no celular**: as grades declaravam `colunas` no estilo do nó, que o produto escreve em linha, e o estilo em linha vence a consulta de contêiner da classe. A 390 px, as cores ficavam em duas colunas e os três conjuntos espremidos, uma palavra por linha. As colunas passaram para a base da classe.
+- **O laboratório volta a subir sobre a UI da 2.0** (`temOPoderPorta`, da API 8, recortado quando existe), e `ferramentas/retratos.cjs` semeia por ação (`"acao": "mudar-tema"` no passo).
 
 ## Saída do servidor
 

@@ -189,7 +189,7 @@ test('Distribuição: o package.json e o lockfile dizem a versão do manifesto',
 test('Estilo (API 7): o manifesto declara a ação «mudar-tema» e a API 7',()=>{
   const m=JSON.parse(fs.readFileSync(path.join(__dirname,'../mod.json'),'utf8'));
   assert.equal(m.api,7);
-  assert.equal(m.version,'5.0.0');
+  assert.equal(m.version,'5.0.1');
   assert.deepEqual(m.permissoes,[{acao:'mudar-tema',nome:'Mudar a aparência do servidor',todos:false}]);
 });
 test('Estilo (API 7): ação NEGADA pelo servidor — sem a permissão, nada muda e a metade de servidor nem roda',()=>{
@@ -235,13 +235,15 @@ test('Estilo (API 7): o canEdit segue a permissão do contexto, só para esconde
 });
 // ---- a atualização 4.0.0 (API 6) -> 5.0.0 (API 7): o quintal é o mesmo, e nada se perde ----
 //
-// O quintal (`dados.theme`) tem o mesmo formato desde a 1.0.0. A 4.0.0 de referência é a cópia API 6 intocada
-// (`/tmp/seele-017-claude/mods-oficiais-017/estilo`), carregada como está.
+// O quintal (`dados.theme`) tem o mesmo formato desde a 1.0.0. A 4.0.0 de referência é a publicada, lida do commit
+// dela neste repositório (`73e36f7`, «ESTILO 4.0.0»), como está. Antes ela vinha de uma cópia fora do repositório
+// (`../../../mods-oficiais-017/estilo`), e o teste falhava em qualquer checkout que não a tivesse ao lado.
+const DA_4_0_0='73e36f7';
+const naVersao=(commit,arquivo)=>require('node:child_process').execFileSync('git',['show',commit+':'+arquivo],{cwd:__dirname,encoding:'utf8'});
 test('Estilo: atualizar da 4.0.0 para a 5.0.0 não perde o tema, a revisão nem o estado ligado, e a ação continua dali',()=>{
-  const velha=path.join(__dirname,'../../../mods-oficiais-017/estilo');
-  const m4=JSON.parse(fs.readFileSync(path.join(velha,'mod.json'),'utf8'));
+  const m4=JSON.parse(naVersao(DA_4_0_0,'mod.json'));
   assert.equal(m4.api,6);assert.equal(m4.version,'4.0.0');
-  const s4=metadeDeServidor({codigo:fs.readFileSync(path.join(velha,'servidor/main.js'),'utf8'),manifesto:m4});
+  const s4=metadeDeServidor({codigo:naVersao(DA_4_0_0,'servidor/main.js'),manifesto:m4});
   const t=s4.call({op:'view'}).theme;
   assert.equal(s4.call({op:'save',revision:0,theme:{...t,accent:'#6bffb6'}}).ok,true,'a 4.0.0 não publicou (admin, sem ação)');
   const guardado=JSON.parse(JSON.stringify(s4.data));
